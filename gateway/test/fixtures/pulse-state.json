@@ -1,0 +1,337 @@
+{
+  "lastUpdate": 1767268795000,
+  "connectionHealth": {
+    "demo-node": true
+  },
+  "resources": [
+    {
+      "id": "agent-1",
+      "type": "agent",
+      "technology": "proxmox",
+      "name": "demo-host",
+      "displayName": "demo-host",
+      "status": "online",
+      "sourceStatus": {
+        "proxmox": {
+          "status": "online",
+          "lastSeen": "2026-01-01T11:59:50.123456789Z"
+        }
+      },
+      "health": {
+        "verdict": "ok",
+        "reasons": []
+      },
+      "uptime": 142000,
+      "proxmox": {
+        "instance": "demo-node",
+        "vmid": 0
+      },
+      "platformData": {
+        "instance": "demo-node",
+        "template": false
+      },
+      "cpu": {
+        "current": 6.25
+      },
+      "memory": {
+        "current": 52.04,
+        "total": 100,
+        "used": 52,
+        "free": 48
+      },
+      "disk": {
+        "current": 57,
+        "total": 4000000000000,
+        "used": 0,
+        "free": 0
+      }
+    },
+    {
+      "id": "vm-101",
+      "type": "vm",
+      "technology": "qemu",
+      "name": "demo-web",
+      "displayName": "demo-web",
+      "status": "running",
+      "sourceStatus": {
+        "proxmox": {
+          "status": "online",
+          "lastSeen": "2026-01-01T11:59:50.123456789Z"
+        }
+      },
+      "health": {
+        "verdict": "ok",
+        "reasons": []
+      },
+      "uptime": 142000,
+      "proxmox": {
+        "instance": "demo-node",
+        "vmid": 101
+      },
+      "platformData": {
+        "instance": "demo-node",
+        "template": false
+      },
+      "cpu": {
+        "current": 9
+      },
+      "memory": {
+        "current": 41,
+        "total": 100,
+        "used": 41,
+        "free": 59
+      },
+      "disk": {
+        "current": 60,
+        "total": 4000000000000,
+        "used": 0,
+        "free": 0
+      }
+    },
+    {
+      "id": "vm-102",
+      "type": "vm",
+      "technology": "qemu",
+      "name": "demo-archive",
+      "displayName": "demo-archive",
+      "status": "stopped",
+      "sourceStatus": {
+        "proxmox": {
+          "status": "online",
+          "lastSeen": "2026-01-01T11:59:50.123456789Z"
+        }
+      },
+      "health": {
+        "verdict": "off",
+        "reasons": []
+      },
+      "uptime": 0,
+      "proxmox": {
+        "instance": "demo-node",
+        "vmid": 102
+      },
+      "platformData": {
+        "instance": "demo-node",
+        "template": false
+      },
+      "cpu": {
+        "current": 0
+      },
+      "memory": {
+        "current": 0,
+        "total": 100,
+        "used": 0,
+        "free": 100
+      }
+    },
+    {
+      "id": "ct-201",
+      "type": "system-container",
+      "technology": "lxc",
+      "name": "demo-dns",
+      "displayName": "demo-dns",
+      "status": "running",
+      "sourceStatus": {
+        "proxmox": {
+          "status": "online",
+          "lastSeen": "2026-01-01T11:59:50.123456789Z"
+        }
+      },
+      "health": {
+        "verdict": "attention",
+        "reasons": []
+      },
+      "uptime": 142000,
+      "proxmox": {
+        "instance": "demo-node",
+        "vmid": 201
+      },
+      "platformData": {
+        "instance": "demo-node",
+        "template": false
+      },
+      "cpu": {
+        "current": 0
+      },
+      "memory": {
+        "current": 29,
+        "total": 100,
+        "used": 29,
+        "free": 71
+      },
+      "disk": {
+        "current": 91,
+        "total": 4000000000000,
+        "used": 0,
+        "free": 0
+      }
+    },
+    {
+      "id": "vm-103",
+      "type": "vm",
+      "technology": "qemu",
+      "name": "demo-quiet",
+      "displayName": "demo-quiet",
+      "status": "running",
+      "sourceStatus": {
+        "proxmox": {
+          "status": "online",
+          "lastSeen": "2026-01-01T11:59:50.123456789Z"
+        }
+      },
+      "health": {
+        "verdict": "stale",
+        "reasons": []
+      },
+      "uptime": 900,
+      "proxmox": {
+        "instance": "demo-node",
+        "vmid": 103
+      },
+      "platformData": {
+        "instance": "demo-node",
+        "template": false
+      },
+      "cpu": {
+        "current": 3
+      },
+      "memory": {
+        "current": 30,
+        "total": 100,
+        "used": 30,
+        "free": 70
+      }
+    },
+    {
+      "id": "vm-9000",
+      "type": "vm",
+      "technology": "qemu",
+      "name": "demo-template",
+      "displayName": "demo-template",
+      "status": "stopped",
+      "sourceStatus": {
+        "proxmox": {
+          "status": "online",
+          "lastSeen": "2026-01-01T11:59:50.123456789Z"
+        }
+      },
+      "health": {
+        "verdict": "off",
+        "reasons": []
+      },
+      "uptime": 0,
+      "proxmox": {
+        "instance": "demo-node",
+        "vmid": 9000
+      },
+      "platformData": {
+        "instance": "demo-node",
+        "template": true
+      },
+      "cpu": {
+        "current": 0
+      },
+      "memory": {
+        "current": 0,
+        "total": 100,
+        "used": 0,
+        "free": 100
+      }
+    },
+    {
+      "id": "st-1",
+      "type": "storage",
+      "technology": "zfspool",
+      "name": "demo-pool",
+      "displayName": "demo-pool",
+      "status": "degraded",
+      "sourceStatus": {
+        "proxmox": {
+          "status": "online",
+          "lastSeen": "2026-01-01T11:59:50.123456789Z"
+        }
+      },
+      "health": {
+        "verdict": "attention",
+        "reasons": []
+      },
+      "uptime": 0,
+      "proxmox": {
+        "instance": "demo-node",
+        "vmid": 0
+      },
+      "platformData": {
+        "instance": "demo-node",
+        "template": false
+      },
+      "disk": {
+        "current": 48,
+        "total": 4000000000000,
+        "used": 0,
+        "free": 0
+      },
+      "storage": {
+        "type": "zfspool",
+        "riskSummary": "Pool demo-pool is degraded",
+        "zfsPoolState": "DEGRADED"
+      }
+    },
+    {
+      "id": "disk-1",
+      "type": "physical_disk",
+      "technology": "",
+      "name": "demo-disk",
+      "displayName": "demo-disk",
+      "status": "online",
+      "sourceStatus": {
+        "proxmox": {
+          "status": "online",
+          "lastSeen": "2026-01-01T11:59:50.123456789Z"
+        }
+      },
+      "health": {
+        "verdict": "ok",
+        "reasons": []
+      },
+      "uptime": 0,
+      "proxmox": {
+        "instance": "demo-node",
+        "vmid": 0
+      },
+      "platformData": {
+        "instance": "demo-node",
+        "template": false
+      }
+    }
+  ],
+  "activeAlerts": [
+    {
+      "id": "alert-1",
+      "type": "zfs-pool-state",
+      "level": "critical",
+      "resourceId": "st-1",
+      "resourceName": "demo-pool",
+      "node": "demo-node",
+      "instance": "demo-node",
+      "message": "ZFS pool 'demo-pool' is DEGRADED",
+      "value": 0,
+      "threshold": 0,
+      "startTime": "2025-12-31T23:00:00.5+01:00",
+      "acknowledged": true
+    },
+    {
+      "id": "alert-2",
+      "type": "disk",
+      "level": "warning",
+      "resourceId": "ct-201",
+      "resourceName": "demo-dns",
+      "node": "demo-node",
+      "instance": "demo-node",
+      "message": "Disk at 91%",
+      "value": 91,
+      "threshold": 90,
+      "startTime": "2026-01-01T11:59:50.123456789Z",
+      "acknowledged": false
+    }
+  ]
+}

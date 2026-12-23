@@ -19,6 +19,16 @@ export function mockSource(now: () => Date = () => new Date()): Source {
           { id: 's1', name: 'Demo shop', status: 'ok', responseMs: 128, certificateDaysLeft: 61 },
           { id: 's2', name: 'Demo mail', status: 'ok', responseMs: 74, certificateDaysLeft: 23 },
         ],
+        storages: [
+          {
+            id: 'st-1',
+            name: 'demo-pool',
+            status: 'ok',
+            usedPercent: 48,
+            totalBytes: 4_000_000_000_000,
+            detail: null,
+          },
+        ],
         alerts: [
           {
             id: 'a1',

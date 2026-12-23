@@ -14,6 +14,7 @@ data class VmonState(
     val sources: List<SourceHealth>,
     val machines: List<Machine>,
     val sites: List<Site>,
+    val storages: List<Storage> = emptyList(),
     val alerts: List<Alert>,
 ) {
     companion object {
@@ -79,6 +80,16 @@ data class Site(
     val status: Status = Status.UNKNOWN,
     val responseMs: Double?,
     val certificateDaysLeft: Int?,
+)
+
+@Serializable
+data class Storage(
+    val id: String,
+    val name: String,
+    val status: Status = Status.UNKNOWN,
+    val usedPercent: Double?,
+    val totalBytes: Long?,
+    val detail: String?,
 )
 
 @Serializable

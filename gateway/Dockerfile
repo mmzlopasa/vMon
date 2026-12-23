@@ -12,6 +12,10 @@ ENV NODE_ENV=production
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+# History survives a new container only when this folder is a volume.
+RUN mkdir /data && chown node:node /data
+ENV VMON_DB_PATH=/data/vmon.db
+VOLUME /data
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \

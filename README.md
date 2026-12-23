@@ -2,7 +2,7 @@
 
 Android app that keeps an eye on a homelab: servers, sites, storage, backups and alerts in one place. Made by SCYDE.
 
-**Status:** phase 0. The app shows invented demo data and does not connect to anything yet.
+**Status:** phase 1. The gateway can read Pulse and Uptime Kuma. The app still shows invented demo data.
 
 | Folder | What it holds |
 | --- | --- |

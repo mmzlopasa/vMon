@@ -79,6 +79,16 @@
       "certificateDaysLeft": 23
     }
   ],
+  "storages": [
+    {
+      "id": "st-1",
+      "name": "demo-pool",
+      "status": "ok",
+      "usedPercent": 48,
+      "totalBytes": 4000000000000,
+      "detail": null
+    }
+  ],
   "alerts": [
     {
       "id": "a1",

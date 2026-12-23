@@ -1,5 +1,6 @@
 package dev.scyde.vmon.ui
 
+import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -41,6 +43,7 @@ import dev.scyde.vmon.model.Alert
 import dev.scyde.vmon.model.Machine
 import dev.scyde.vmon.model.Site
 import dev.scyde.vmon.model.Status
+import dev.scyde.vmon.model.Storage
 import dev.scyde.vmon.model.VmonState
 import kotlin.math.roundToInt
 
@@ -68,6 +71,7 @@ fun HomeScreen(state: VmonState?) {
             section(R.string.section_alerts, state.alerts) { AlertRow(it) }
             section(R.string.section_servers, state.machines) { MachineRow(it) }
             section(R.string.section_sites, state.sites) { SiteRow(it) }
+            section(R.string.section_storage, state.storages) { StorageRow(it) }
         }
     }
 }
@@ -169,6 +173,18 @@ private fun SiteRow(site: Site) {
         site.certificateDaysLeft?.let { pluralStringResource(R.plurals.site_certificate, it, it) },
     )
     ItemRow(site.status, site.name, facts.joinToString(", ").ifEmpty { null })
+}
+
+@Composable
+private fun StorageRow(storage: Storage) {
+    val size = storage.totalBytes?.let { Formatter.formatShortFileSize(LocalContext.current, it) }
+    val used = storage.usedPercent?.roundToInt()
+    val space = when {
+        used != null && size != null -> stringResource(R.string.storage_used_of, used, size)
+        used != null -> stringResource(R.string.storage_used, used)
+        else -> size
+    }
+    ItemRow(storage.status, storage.name, listOfNotNull(storage.detail, space).joinToString("\n").ifEmpty { null })
 }
 
 @Composable

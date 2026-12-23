@@ -4,9 +4,12 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
 import dev.scyde.vmon.model.VmonState
 import dev.scyde.vmon.ui.HomeScreen
 import dev.scyde.vmon.ui.VmonTheme
@@ -36,6 +39,12 @@ class HomeScreenTest {
     @Test
     fun rendersInLightTheme() = show(example, dark = false, name = "home-light") {
         compose.onNodeWithText("demo-host", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun storageIsAtTheEndOfTheList() = show(example, dark = true, name = "home-storage") {
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("demo-pool", substring = true))
+        compose.onNodeWithText("48% of", substring = true).assertIsDisplayed()
     }
 
     @Test
