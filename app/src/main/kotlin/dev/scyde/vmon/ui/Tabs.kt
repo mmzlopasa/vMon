@@ -1,5 +1,6 @@
 package dev.scyde.vmon.ui
 
+import android.os.SystemClock
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -9,8 +10,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,6 +27,7 @@ import dev.scyde.vmon.data.Link
 import dev.scyde.vmon.data.Screen
 import dev.scyde.vmon.model.Status
 import dev.scyde.vmon.model.VmonState
+import kotlinx.coroutines.delay
 
 private val needsAttention = setOf(Status.CRITICAL, Status.WARNING, Status.UNKNOWN)
 
@@ -116,6 +121,7 @@ private fun Headline(screen: Screen.Overview) {
             else -> pluralStringResource(R.plurals.active_alerts, active, active)
         }
         Overall(state.overall, stringResource(overallTitle(state.overall)), detail)
+        LiveNote(state)
         return
     }
     val updated = lastUpdate(screen.receivedAt)
@@ -128,6 +134,26 @@ private fun Headline(screen: Screen.Overview) {
         )
         else -> Overall(Status.UNKNOWN, stringResource(R.string.link_connecting), updated)
     }
+}
+
+/** How old the numbers really are, counted from when they were measured. */
+@Composable
+private fun LiveNote(state: VmonState) {
+    val age = remember(state) { state.measuredAgeMillis() }
+    val arrived = remember(state) { SystemClock.elapsedRealtime() }
+    var now by remember(state) { mutableLongStateOf(arrived) }
+    LaunchedEffect(state) {
+        while (true) {
+            delay(1_000)
+            now = SystemClock.elapsedRealtime()
+        }
+    }
+    val text = if (age == null) {
+        stringResource(R.string.live)
+    } else {
+        stringResource(R.string.live_measured, ((age + now - arrived) / 1_000).toInt())
+    }
+    Note(text, Modifier.padding(top = 8.dp))
 }
 
 @Composable

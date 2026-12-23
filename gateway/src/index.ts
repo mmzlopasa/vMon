@@ -18,6 +18,7 @@ const monitor = new Monitor({
   sources,
   history,
   intervalMs: config.intervalMs,
+  liveIntervalMs: config.liveIntervalMs,
   onError: (error) => app.log.error(error, 'check failed'),
 });
 const app = buildServer({

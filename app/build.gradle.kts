@@ -19,7 +19,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = env("VMON_VERSION_CODE")?.toInt() ?: 1
-        versionName = "0.2.1"
+        versionName = "0.3.0"
     }
 
     signingConfigs {

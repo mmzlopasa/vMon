@@ -12,6 +12,8 @@ export const SourceHealth = z.object({
   status: z.enum(['ok', 'unknown']),
   checkedAt: Instant,
   message: z.string().nullable(),
+  /** When the numbers were measured, if the source says so. Null when it does not. */
+  measuredAt: Instant.nullable(),
 });
 export type SourceHealth = z.infer<typeof SourceHealth>;
 

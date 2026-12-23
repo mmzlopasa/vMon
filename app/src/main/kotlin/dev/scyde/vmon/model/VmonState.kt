@@ -1,5 +1,6 @@
 package dev.scyde.vmon.model
 
+import java.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -32,6 +33,12 @@ data class VmonState(
         sites = sites.map { it.copy(status = Status.UNKNOWN, responseMs = null) },
         storages = storages.map { it.copy(status = Status.UNKNOWN) },
     )
+
+    /** Age of the oldest measurement when this state was made. Uses only the gateway's clock. */
+    fun measuredAgeMillis(): Long? {
+        val oldest = sources.mapNotNull { it.measuredAt }.minOfOrNull { Instant.parse(it).toEpochMilli() }
+        return oldest?.let { (Instant.parse(generatedAt).toEpochMilli() - it).coerceAtLeast(0) }
+    }
 
     companion object {
         private const val SUPPORTED_SCHEMA = 1
@@ -75,6 +82,7 @@ data class SourceHealth(
     val status: Status = Status.UNKNOWN,
     val checkedAt: String,
     val message: String?,
+    val measuredAt: String? = null,
 )
 
 @Serializable

@@ -7,6 +7,8 @@ import { HistoryPage, State } from './model.js';
 import type { Monitor } from './monitor.js';
 
 const MAX_UNSENT_BYTES = 1_000_000;
+/** An unchanged state is repeated this often, as proof that the line is alive. */
+const HEARTBEAT_MS = 5_000;
 
 const EventsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -100,17 +102,25 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     return HistoryPage.parse({ events, nextBefore });
   });
 
-  // Sends the whole state after every check. A client that hears nothing for a
-  // few intervals knows the connection is dead.
+  // Sends the whole state whenever it changes, and at least every few seconds. A
+  // client that hears nothing for longer knows the connection is dead.
   app.register(async (scope) => {
     await scope.register(websocket, { options: { maxPayload: 1024 } });
     scope.get('/api/v1/stream', { websocket: true }, (socket, request) => {
       const { deviceId } = request;
+      let lastContent = '';
+      let lastSent = 0;
       const send = (state: State) => {
         // Checked every time, so a revoked phone is cut off within one interval.
         if (!devices.isActive(deviceId)) socket.close(4403, 'device_refused');
         else if (socket.bufferedAmount > MAX_UNSENT_BYTES) socket.terminate();
-        else socket.send(JSON.stringify(State.parse(state)));
+        else {
+          const content = contentOf(state);
+          if (content === lastContent && Date.now() - lastSent < HEARTBEAT_MS) return;
+          lastContent = content;
+          lastSent = Date.now();
+          socket.send(JSON.stringify(State.parse(state)));
+        }
       };
       const unsubscribe = monitor.subscribe(send);
       socket.on('close', unsubscribe);
@@ -120,6 +130,12 @@ export function buildServer(options: ServerOptions): FastifyInstance {
   });
 
   return app;
+}
+
+/** Everything except the times of the checks, which change on every read. */
+function contentOf(state: State): string {
+  const sources = state.sources.map((source) => ({ ...source, checkedAt: '' }));
+  return JSON.stringify({ ...state, generatedAt: '', sources });
 }
 
 function bearer(request: FastifyRequest): string {

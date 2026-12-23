@@ -8,7 +8,8 @@
       "id": "mock",
       "status": "ok",
       "checkedAt": "2026-01-01T12:00:00.000Z",
-      "message": null
+      "message": null,
+      "measuredAt": "2026-01-01T12:00:00.000Z"
     }
   ],
   "machines": [

@@ -40,6 +40,10 @@ describe('pulse', () => {
     expect(machine('demo-quiet')).toMatchObject({ cpuPercent: null, memoryPercent: null });
   });
 
+  it('knows when the numbers were measured', () => {
+    expect(snapshot.measuredAt).toEqual(new Date(1767268792000));
+  });
+
   it('reads storage and alerts', () => {
     expect(snapshot.storages).toEqual([
       {

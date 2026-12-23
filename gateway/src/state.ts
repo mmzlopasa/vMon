@@ -102,7 +102,11 @@ export function overallStatus(
   return 'ok';
 }
 
-async function readSource(source: Source, now: () => Date, timeoutMs: number): Promise<Reading> {
+export async function readSource(
+  source: Source,
+  now: () => Date,
+  timeoutMs: number,
+): Promise<Reading> {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
@@ -111,16 +115,17 @@ async function readSource(source: Source, now: () => Date, timeoutMs: number): P
       controller.abort();
     }, timeoutMs);
   });
-  const health = (message: string | null): SourceHealth => ({
+  const health = (message: string | null, measuredAt?: Date): SourceHealth => ({
     id: source.id,
     status: message === null ? 'ok' : 'unknown',
     checkedAt: now().toISOString(),
     message,
+    measuredAt: measuredAt?.toISOString() ?? null,
   });
 
   try {
     const snapshot = await Promise.race([source.read(controller.signal), timeout]);
-    return { source, snapshot, health: health(snapshot.problem ?? null) };
+    return { source, snapshot, health: health(snapshot.problem ?? null, snapshot.measuredAt) };
   } catch (error) {
     // Other errors can carry URLs or tokens, so only our own text is exposed.
     const message = error instanceof SourceError ? error.message : 'Source could not be read';

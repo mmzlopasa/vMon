@@ -8,6 +8,7 @@ export function mockSource(now: () => Date = () => new Date()): Source {
     read(): Promise<Snapshot> {
       const startedAt = new Date(now().getTime() - 42 * 60_000).toISOString();
       return Promise.resolve({
+        measuredAt: now(),
         machines: [
           machine('host-1', 'demo-host', 'host', 'ok', 6, 52, 57, 142_000),
           machine('vm-101', 'demo-web', 'vm', 'ok', 9, 41, 60, 142_000),
