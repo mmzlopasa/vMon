@@ -51,7 +51,6 @@ jobs:
           apk=app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
       - uses: actions/upload-artifact@v7
-        if: steps.key.outputs.real == 'true'
         with:
           name: vmon-apk
           path: app/build/outputs/apk/release/app-release.apk
@@ -73,6 +72,30 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+  # Shrinking can break what the unit tests never see, so the finished app is
+  # started and used before it is published.
+  smoke-test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: vmon-apk
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: python3 scripts/smoke.py app-release.apk
+
   publish-demo:
     needs: build
     if: github.event_name == 'push'
@@ -91,12 +114,16 @@ jobs:
           TAG: demo-${{ github.run_number }}
         run: |
           mv app-debug.apk vMon-demo.apk
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" vMon-demo.apk --clobber
+            exit 0
+          fi
           gh release create "$TAG" vMon-demo.apk --prerelease --target "$GITHUB_SHA" \
             --title "vMon demo ${{ github.run_number }}" \
             --notes "Demo build with invented data. It does not connect to any server."
 
   publish-app:
-    needs: build
+    needs: [build, smoke-test]
     if: github.event_name == 'push' && needs.build.outputs.signed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -113,6 +140,10 @@ jobs:
           TAG: build-${{ github.run_number }}
         run: |
           mv app-release.apk vMon.apk
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" vMon.apk --clobber
+            exit 0
+          fi
           gh release create "$TAG" vMon.apk --latest --target "$GITHUB_SHA" \
             --title "vMon build ${{ github.run_number }}" \
             --notes "The real app. It shows nothing until it is paired with your own gateway."

@@ -47,6 +47,7 @@
     <string name="pair_unreachable">The gateway does not answer. Check the internet connection and try again.</string>
     <string name="pair_blocked">Something in front of the gateway refused the connection. Check the Cloudflare Access token on the gateway.</string>
     <string name="pair_revoked">This phone no longer has access. Everything it had stored was removed.</string>
+    <string name="pair_scanner">The scanner could not start. Google may still be downloading it. Try again in a minute, or enter the code as text.</string>
     <string name="forget">Disconnect this phone</string>
     <string name="forget_question">Disconnect this phone?</string>
     <string name="forget_detail">You will need a new pairing code to connect again.</string>

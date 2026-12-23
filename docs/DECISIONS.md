@@ -45,3 +45,5 @@
 **Demo builds never connect. Real builds are signed with the private key.** Pull requests use a throwaway key, so signing is tested on every run.
 
 **Google's code scanner reads the QR code.** It needs no camera permission. The text can be entered by hand too.
+
+**The finished app is used on an emulator before it is published.** Unit tests run the app before shrinking, and build 11 crashed on the scan button only after it. `scripts/smoke.py` opens the scanner and goes through pairing up to the network.

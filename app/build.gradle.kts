@@ -19,7 +19,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = env("VMON_VERSION_CODE")?.toInt() ?: 1
-        versionName = "0.2.0"
+        versionName = "0.2.1"
     }
 
     signingConfigs {
@@ -51,7 +51,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }
@@ -80,7 +80,10 @@ android {
 tasks.withType<Test>().configureEach {
     systemProperty("robolectric.pixelCopyRenderMode", "hardware")
     systemProperty("vmon.contract", rootProject.file("contract/examples/state.json").path)
-    systemProperty("vmon.screenshots", layout.buildDirectory.dir("screenshots").get().asFile.path)
+    val screenshots = layout.buildDirectory.dir("screenshots")
+    systemProperty("vmon.screenshots", screenshots.get().asFile.path)
+    // Without this a cached test run leaves no pictures behind.
+    outputs.dir(screenshots)
 }
 
 dependencies {
