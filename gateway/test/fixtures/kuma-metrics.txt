@@ -1,0 +1,19 @@
+# HELP monitor_status Monitor Status (1 = UP, 0= DOWN, 2= PENDING, 3= MAINTENANCE)
+# TYPE monitor_status gauge
+monitor_status{monitor_id="1",monitor_name="Demo shop",monitor_type="http",monitor_url="https://shop.example/?a={b}",monitor_hostname="null",monitor_port="null"} 1
+monitor_status{monitor_id="2",monitor_name="Demo \"mail\", old",monitor_type="http",monitor_url="https://mail.example",monitor_hostname="null",monitor_port="null"} 0
+monitor_status{monitor_id="3",monitor_name="Demo retry",monitor_type="ping",monitor_url="https://",monitor_hostname="a.example",monitor_port="null"} 2
+monitor_status{monitor_id="4",monitor_name="Demo maintenance",monitor_type="port",monitor_url="https://",monitor_hostname="b.example",monitor_port="22"} 3
+monitor_status{monitor_id="5",monitor_name="Demo group",monitor_type="group",monitor_url="https://",monitor_hostname="null",monitor_port="null"} 0
+monitor_status{monitor_id="6",monitor_name="Demo certificate",monitor_type="http",monitor_url="https://c.example",monitor_hostname="null",monitor_port="null"} 1
+monitor_status{monitor_id="7",monitor_name="Demo future",monitor_type="http",monitor_url="https://d.example",monitor_hostname="null",monitor_port="null"} 9
+# TYPE monitor_response_time gauge
+monitor_response_time{monitor_id="1",monitor_name="Demo shop",monitor_type="http",monitor_url="https://shop.example/?a={b}",monitor_hostname="null",monitor_port="null"} 128
+monitor_response_time{monitor_id="2",monitor_name="Demo \"mail\", old",monitor_type="http",monitor_url="https://mail.example",monitor_hostname="null",monitor_port="null"} -1
+# TYPE monitor_response_time_seconds gauge
+monitor_response_time_seconds{monitor_id="1",monitor_name="Demo shop",monitor_type="http",monitor_url="https://shop.example/?a={b}",monitor_hostname="null",monitor_port="null",window="1d"} 0.5
+# TYPE monitor_cert_days_remaining gauge
+monitor_cert_days_remaining{monitor_id="1",monitor_name="Demo shop",monitor_type="http",monitor_url="https://shop.example/?a={b}",monitor_hostname="null",monitor_port="null"} 61
+monitor_cert_days_remaining{monitor_id="6",monitor_name="Demo certificate",monitor_type="http",monitor_url="https://c.example",monitor_hostname="null",monitor_port="null"} 5
+# TYPE process_cpu_user_seconds_total counter
+process_cpu_user_seconds_total 12.5

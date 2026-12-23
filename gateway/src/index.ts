@@ -1,21 +1,38 @@
 import { readFile } from 'node:fs/promises';
 import { loadConfig } from './config.js';
+import { History } from './history.js';
+import { Monitor } from './monitor.js';
 import { buildServer } from './server.js';
-import { mockSource } from './sources/mock.js';
+import { createSources } from './sources/index.js';
 
 const config = loadConfig(process.env);
 const manifest = JSON.parse(
   await readFile(new URL('../package.json', import.meta.url), 'utf8'),
 ) as { version: string };
 
+const sources = createSources(config.live);
+const history = new History(config.dbPath);
+const monitor = new Monitor({
+  sources,
+  history,
+  intervalMs: config.intervalMs,
+  onError: (error) => app.log.error(error, 'check failed'),
+});
 const app = buildServer({
-  sources: [mockSource()],
+  sources,
+  monitor,
+  history,
   version: manifest.version,
   logLevel: config.logLevel,
+});
+app.addHook('onClose', () => {
+  monitor.stop();
+  history.close();
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => void app.close());
 }
 
+await monitor.start();
 await app.listen({ host: config.host, port: config.port });

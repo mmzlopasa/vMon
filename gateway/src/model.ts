@@ -36,6 +36,17 @@ export const Site = z.object({
 });
 export type Site = z.infer<typeof Site>;
 
+export const Storage = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  status: Status,
+  usedPercent: Percent.nullable(),
+  totalBytes: z.number().int().nonnegative().nullable(),
+  /** A plain sentence about what is wrong, when the source gives one. */
+  detail: z.string().nullable(),
+});
+export type Storage = z.infer<typeof Storage>;
+
 export const Alert = z.object({
   id: z.string().min(1),
   severity: z.enum(['info', 'warning', 'critical']),
@@ -55,7 +66,26 @@ export const State = z.object({
   sources: z.array(SourceHealth),
   machines: z.array(Machine),
   sites: z.array(Site),
+  storages: z.array(Storage),
   alerts: z.array(Alert),
 });
 export type State = z.infer<typeof State>;
 export type Overall = State['overall'];
+
+/** One change of status. `from` is null for something new, `to` for something gone. */
+export const HistoryEvent = z.object({
+  id: z.number().int().positive(),
+  at: Instant,
+  kind: z.enum(['source', 'machine', 'site', 'storage', 'alert']),
+  itemId: z.string().min(1),
+  name: z.string().min(1),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+});
+export type HistoryEvent = z.infer<typeof HistoryEvent>;
+
+export const HistoryPage = z.object({
+  events: z.array(HistoryEvent),
+  /** Pass as `before` to read older events. Null when there are none. */
+  nextBefore: z.number().int().positive().nullable(),
+});

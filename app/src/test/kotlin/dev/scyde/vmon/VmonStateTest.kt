@@ -17,6 +17,7 @@ class VmonStateTest {
         assertTrue(state.demo)
         assertEquals(Status.WARNING, state.overall)
         assertEquals(5, state.machines.size)
+        assertEquals("demo-pool", state.storages.single().name)
     }
 
     @Test

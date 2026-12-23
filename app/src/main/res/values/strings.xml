@@ -15,6 +15,7 @@
     <string name="section_alerts">Alerts</string>
     <string name="section_servers">Servers</string>
     <string name="section_sites">Sites</string>
+    <string name="section_storage">Storage</string>
     <string name="status_ok">OK</string>
     <string name="status_warning">Warning</string>
     <string name="status_critical">Critical</string>
@@ -25,6 +26,8 @@
     <string name="metric_memory">RAM %d%%</string>
     <string name="metric_disk">Disk %d%%</string>
     <string name="site_response">%d ms</string>
+    <string name="storage_used">%d%% used</string>
+    <string name="storage_used_of">%1$d%% of %2$s used</string>
     <plurals name="site_certificate">
         <item quantity="one">certificate %d day</item>
         <item quantity="other">certificate %d days</item>

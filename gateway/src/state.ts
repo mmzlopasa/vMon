@@ -1,44 +1,99 @@
 import type { Overall, SourceHealth, State } from './model.js';
-import type { Snapshot, Source } from './sources/source.js';
+import { SourceError, type Snapshot, type Source } from './sources/source.js';
 
-const DEFAULT_TIMEOUT_MS = 10_000;
+export const SOURCE_TIMEOUT_MS = 10_000;
 
-/**
- * Reads every source and merges the results. A source that fails or hangs makes
- * the overall status `unknown`, because silence is not proof of health.
- */
-export async function collectState(
+export interface Reading {
+  source: Source;
+  health: SourceHealth;
+  /** Null when the source did not answer. */
+  snapshot: Snapshot | null;
+}
+
+export function readSources(
   sources: readonly Source[],
   now: () => Date = () => new Date(),
-  timeoutMs = DEFAULT_TIMEOUT_MS,
-): Promise<State> {
-  const results = await Promise.all(sources.map((source) => readSource(source, now, timeoutMs)));
-  const snapshots = results.flatMap((result) => (result.snapshot ? [result.snapshot] : []));
-  const health = results.map((result) => result.health);
-  const machines = snapshots.flatMap((snapshot) => snapshot.machines);
-  const sites = snapshots.flatMap((snapshot) => snapshot.sites);
-  const alerts = snapshots.flatMap((snapshot) => snapshot.alerts);
+  timeoutMs = SOURCE_TIMEOUT_MS,
+): Promise<Reading[]> {
+  return Promise.all(sources.map((source) => readSource(source, now, timeoutMs)));
+}
 
-  return {
+/**
+ * Merges the readings. A source that fails or hangs makes the overall status
+ * `unknown`, because silence is not proof of health. What it reported earlier
+ * stays on the list, marked `unknown`, so nothing quietly disappears.
+ */
+export function buildState(
+  readings: readonly Reading[],
+  now: Date,
+  lastKnown: ReadonlyMap<string, Snapshot> = new Map(),
+): State {
+  const snapshots = readings.flatMap(({ source, snapshot }) => {
+    if (snapshot) return [snapshot];
+    const previous = lastKnown.get(source.id);
+    return previous ? [withoutReadings(previous)] : [];
+  });
+  const state: State = {
     schemaVersion: 1,
-    demo: sources.some((source) => source.demo),
-    generatedAt: now().toISOString(),
-    overall: overallStatus({ machines, sites, alerts }, health),
-    sources: health,
-    machines,
-    sites,
-    alerts,
+    demo: readings.some(({ source }) => source.demo),
+    generatedAt: now.toISOString(),
+    overall: 'unknown',
+    sources: readings.map((reading) => reading.health),
+    machines: snapshots.flatMap((snapshot) => snapshot.machines),
+    sites: snapshots.flatMap((snapshot) => snapshot.sites),
+    storages: snapshots.flatMap((snapshot) => snapshot.storages),
+    alerts: snapshots.flatMap((snapshot) => snapshot.alerts),
+  };
+  return { ...state, overall: overallStatus(state) };
+}
+
+/** The same state once it is too old to trust. */
+export function expired(state: State): State {
+  const old = {
+    ...state,
+    ...withoutReadings(state),
+    sources: state.sources.map((source) => ({
+      ...source,
+      status: 'unknown' as const,
+      message: source.message ?? 'Checks have stopped',
+    })),
+  };
+  return { ...old, overall: overallStatus(old) };
+}
+
+/** Alerts stay: a problem seen before the silence is still worth showing. */
+function withoutReadings<T extends Pick<Snapshot, 'machines' | 'sites' | 'storages' | 'alerts'>>(
+  snapshot: T,
+): Pick<Snapshot, 'machines' | 'sites' | 'storages' | 'alerts'> {
+  return {
+    machines: snapshot.machines.map((machine) => ({
+      ...machine,
+      status: 'unknown',
+      cpuPercent: null,
+      memoryPercent: null,
+      diskPercent: null,
+      uptimeSeconds: null,
+    })),
+    sites: snapshot.sites.map((site) => ({ ...site, status: 'unknown', responseMs: null })),
+    storages: snapshot.storages.map((storage) => ({ ...storage, status: 'unknown' })),
+    alerts: snapshot.alerts,
   };
 }
 
-export function overallStatus(snapshot: Snapshot, health: readonly SourceHealth[]): Overall {
-  const statuses = [...snapshot.machines, ...snapshot.sites].map((item) => item.status);
-  const severities = snapshot.alerts.map((alert) => alert.severity);
+export function overallStatus(
+  state: Pick<State, 'sources' | 'machines' | 'sites' | 'storages' | 'alerts'>,
+): Overall {
+  const statuses = [...state.machines, ...state.sites, ...state.storages].map((i) => i.status);
+  // An acknowledged alert is known about: it stays visible as a warning, but it
+  // must not hide a new critical problem behind an old one.
+  const severities = state.alerts.map((alert) =>
+    alert.acknowledged && alert.severity === 'critical' ? 'warning' : alert.severity,
+  );
 
   if (statuses.includes('critical') || severities.includes('critical')) return 'critical';
   if (
-    health.length === 0 ||
-    health.some((source) => source.status === 'unknown') ||
+    state.sources.length === 0 ||
+    state.sources.some((source) => source.status === 'unknown') ||
     statuses.includes('unknown')
   ) {
     return 'unknown';
@@ -47,38 +102,30 @@ export function overallStatus(snapshot: Snapshot, health: readonly SourceHealth[
   return 'ok';
 }
 
-async function readSource(
-  source: Source,
-  now: () => Date,
-  timeoutMs: number,
-): Promise<{ health: SourceHealth; snapshot: Snapshot | null }> {
+async function readSource(source: Source, now: () => Date, timeoutMs: number): Promise<Reading> {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
+      reject(new SourceError('Source did not answer in time'));
       controller.abort();
-      reject(new Error('timeout'));
     }, timeoutMs);
+  });
+  const health = (message: string | null): SourceHealth => ({
+    id: source.id,
+    status: message === null ? 'ok' : 'unknown',
+    checkedAt: now().toISOString(),
+    message,
   });
 
   try {
     const snapshot = await Promise.race([source.read(controller.signal), timeout]);
-    return { snapshot, health: health(source, now, 'ok', null) };
+    return { source, snapshot, health: health(snapshot.problem ?? null) };
   } catch (error) {
-    // Upstream errors can carry URLs or tokens, so only the kind is exposed.
-    const timedOut = error instanceof Error && error.message === 'timeout';
-    const message = timedOut ? 'Source did not answer in time' : 'Source could not be read';
-    return { snapshot: null, health: health(source, now, 'unknown', message) };
+    // Other errors can carry URLs or tokens, so only our own text is exposed.
+    const message = error instanceof SourceError ? error.message : 'Source could not be read';
+    return { source, snapshot: null, health: health(message) };
   } finally {
     clearTimeout(timer);
   }
-}
-
-function health(
-  source: Source,
-  now: () => Date,
-  status: SourceHealth['status'],
-  message: string | null,
-): SourceHealth {
-  return { id: source.id, status, checkedAt: now().toISOString(), message };
 }
