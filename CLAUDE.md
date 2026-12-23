@@ -21,4 +21,4 @@ Android monitoring app by SCYDE. Read docs/PLAN.md and docs/STATUS.md first.
 ## Checks
 - Gateway: `cd gateway && npm run lint && npm run typecheck && npm test`
 - Scripts: `python3 -m unittest discover -s scripts -p 'test_*.py'`
-- Android builds only in CI: cloud sessions usually cannot reach Google's Maven repository. After UI changes look at the `screenshots` artifact.
+- Android builds only in CI: cloud sessions usually cannot reach Google's Maven repository. After UI changes look at the `screenshots` branch, which CI replaces on every run. It holds demo data only.
