@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "demo": true,
+  "generatedAt": "2026-01-01T12:00:00.000Z",
+  "overall": "warning",
+  "sources": [
+    {
+      "id": "mock",
+      "status": "ok",
+      "checkedAt": "2026-01-01T12:00:00.000Z",
+      "message": null
+    }
+  ],
+  "machines": [
+    {
+      "id": "host-1",
+      "name": "demo-host",
+      "kind": "host",
+      "status": "ok",
+      "cpuPercent": 6,
+      "memoryPercent": 52,
+      "diskPercent": 57,
+      "uptimeSeconds": 142000
+    },
+    {
+      "id": "vm-101",
+      "name": "demo-web",
+      "kind": "vm",
+      "status": "ok",
+      "cpuPercent": 9,
+      "memoryPercent": 41,
+      "diskPercent": 60,
+      "uptimeSeconds": 142000
+    },
+    {
+      "id": "vm-102",
+      "name": "demo-database",
+      "kind": "vm",
+      "status": "warning",
+      "cpuPercent": 14,
+      "memoryPercent": 63,
+      "diskPercent": 91,
+      "uptimeSeconds": 86400
+    },
+    {
+      "id": "ct-201",
+      "name": "demo-dns",
+      "kind": "container",
+      "status": "ok",
+      "cpuPercent": 1,
+      "memoryPercent": 29,
+      "diskPercent": 44,
+      "uptimeSeconds": 142000
+    },
+    {
+      "id": "vm-103",
+      "name": "demo-archive",
+      "kind": "vm",
+      "status": "off",
+      "cpuPercent": null,
+      "memoryPercent": null,
+      "diskPercent": null,
+      "uptimeSeconds": null
+    }
+  ],
+  "sites": [
+    {
+      "id": "s1",
+      "name": "Demo shop",
+      "status": "ok",
+      "responseMs": 128,
+      "certificateDaysLeft": 61
+    },
+    {
+      "id": "s2",
+      "name": "Demo mail",
+      "status": "ok",
+      "responseMs": 74,
+      "certificateDaysLeft": 23
+    }
+  ],
+  "alerts": [
+    {
+      "id": "a1",
+      "severity": "warning",
+      "title": "demo-database is running out of disk space",
+      "detail": "91% used, threshold 90%",
+      "startedAt": "2026-01-01T11:18:00.000Z",
+      "acknowledged": false
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">vMon</string>
+    <string name="demo_banner">Demo data. Nothing here comes from your servers.</string>
+    <string name="overall_ok">Everything is running</string>
+    <string name="overall_warning">Needs a look</string>
+    <string name="overall_critical">Something is down</string>
+    <string name="overall_unknown">Status unknown</string>
+    <string name="overall_unknown_detail">Not every source could be checked.</string>
+    <plurals name="active_alerts">
+        <item quantity="one">%d active alert</item>
+        <item quantity="other">%d active alerts</item>
+    </plurals>
+    <string name="no_alerts">No active alerts</string>
+    <string name="section_alerts">Alerts</string>
+    <string name="section_servers">Servers</string>
+    <string name="section_sites">Sites</string>
+    <string name="status_ok">OK</string>
+    <string name="status_warning">Warning</string>
+    <string name="status_critical">Critical</string>
+    <string name="status_unknown">Unknown</string>
+    <string name="status_off">Off</string>
+    <string name="severity_info">Info</string>
+    <string name="metric_cpu">CPU %d%%</string>
+    <string name="metric_memory">RAM %d%%</string>
+    <string name="metric_disk">Disk %d%%</string>
+    <string name="site_response">%d ms</string>
+    <plurals name="site_certificate">
+        <item quantity="one">certificate %d day</item>
+        <item quantity="other">certificate %d days</item>
+    </plurals>
+    <string name="load_failed">Status could not be loaded.</string>
+</resources>

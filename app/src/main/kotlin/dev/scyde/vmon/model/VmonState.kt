@@ -1,0 +1,92 @@
+package dev.scyde.vmon.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Mirror of gateway/src/model.ts. Both sides test against contract/examples. */
+@Serializable
+data class VmonState(
+    val schemaVersion: Int,
+    val demo: Boolean,
+    val generatedAt: String,
+    val overall: Status = Status.UNKNOWN,
+    val sources: List<SourceHealth>,
+    val machines: List<Machine>,
+    val sites: List<Site>,
+    val alerts: List<Alert>,
+) {
+    companion object {
+        private const val SUPPORTED_SCHEMA = 1
+
+        // Unknown fields are allowed so an older app survives a newer gateway.
+        // Unknown statuses become UNKNOWN, never OK.
+        private val json = Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+        }
+
+        fun parse(text: String): VmonState {
+            val state = json.decodeFromString<VmonState>(text)
+            require(state.schemaVersion == SUPPORTED_SCHEMA) { "Unsupported schema ${state.schemaVersion}" }
+            return state
+        }
+    }
+}
+
+@Serializable
+enum class Status {
+    @SerialName("ok")
+    OK,
+
+    @SerialName("warning")
+    WARNING,
+
+    @SerialName("critical")
+    CRITICAL,
+
+    @SerialName("unknown")
+    UNKNOWN,
+
+    @SerialName("off")
+    OFF,
+}
+
+@Serializable
+data class SourceHealth(
+    val id: String,
+    val status: Status = Status.UNKNOWN,
+    val checkedAt: String,
+    val message: String?,
+)
+
+@Serializable
+data class Machine(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val status: Status = Status.UNKNOWN,
+    val cpuPercent: Double?,
+    val memoryPercent: Double?,
+    val diskPercent: Double?,
+    val uptimeSeconds: Long?,
+)
+
+@Serializable
+data class Site(
+    val id: String,
+    val name: String,
+    val status: Status = Status.UNKNOWN,
+    val responseMs: Double?,
+    val certificateDaysLeft: Int?,
+)
+
+@Serializable
+data class Alert(
+    val id: String,
+    val severity: String,
+    val title: String,
+    val detail: String?,
+    val startedAt: String,
+    val acknowledged: Boolean,
+)
