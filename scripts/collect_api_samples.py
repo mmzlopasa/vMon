@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collects the SHAPE of the Pulse and Uptime Kuma API answers.
+"""Collects the SHAPE of the Pulse, Uptime Kuma and Proxmox API answers.
 
 Read only: it sends nothing but GET requests. Real values never reach the output
 file. Text becomes "<text>", numbers become 0, and keys that look like ids are
@@ -15,7 +15,9 @@ import getpass
 import json
 import re
 import sys
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 PULSE_PATHS = [
@@ -122,35 +124,85 @@ def get(url, headers):
         return 0, ""
 
 
+def proxmox_samples(base, token):
+    """Shapes of the live Proxmox lists, and whether they change between two reads."""
+    headers = {"Authorization": f"PVEAPIToken={token}"}
+
+    def read(path):
+        started = time.monotonic()
+        status, body = get(f"{base.rstrip('/')}/api2/json{path}", headers)
+        elapsed = round((time.monotonic() - started) * 1000)
+        try:
+            return status, json.loads(body) if body else None, elapsed
+        except ValueError:
+            return status, None, elapsed
+
+    out = {}
+    status, nodes, _ = read("/nodes")
+    out["/nodes"] = {"status": status, "shape": shape(nodes)}
+    print(f"proxmox /nodes: {status}")
+    rows = (nodes or {}).get("data") or []
+    if not rows:
+        return out
+    node = urllib.parse.quote(rows[0]["node"], safe="")
+    paths = {f"/nodes/<node>/{part}": f"/nodes/{node}/{part}" for part in ("status", "qemu", "lxc", "storage")}
+    paths["/cluster/resources"] = "/cluster/resources"
+    first = {name: read(path) for name, path in paths.items()}
+    time.sleep(3)
+    for name, path in paths.items():
+        status, data, elapsed = first[name]
+        out[name] = {
+            "status": status,
+            "milliseconds": elapsed,
+            "changesWithin3Seconds": read(path)[1] != data,
+            "shape": shape(data),
+        }
+        print(f"proxmox {name}: {status}, {elapsed} ms, changes: {out[name]['changesWithin3Seconds']}")
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--pulse", required=True, help="for example http://172.18.0.3:7655")
-    parser.add_argument("--kuma", required=True, help="for example http://172.18.0.4:3001")
+    parser.add_argument("--pulse", help="for example http://172.18.0.3:7655")
+    parser.add_argument("--kuma", help="for example http://172.18.0.4:3001")
+    parser.add_argument("--proxmox", help="for example http://172.18.0.5:8006")
     parser.add_argument("--out", default="vmon-samples.json")
     args = parser.parse_args()
 
-    pulse_token = getpass.getpass("Pulse API token (monitoring:read): ").strip()
-    kuma_key = getpass.getpass("Uptime Kuma API key (Enter to skip): ").strip()
-    result = {"pulse": {}, "kuma": {}}
+    result = {}
+    secrets = []
 
-    for path in PULSE_PATHS:
-        status, body = get(args.pulse.rstrip("/") + path, {"X-API-Token": pulse_token})
-        entry = {"status": status}
-        try:
-            entry["shape"] = shape(json.loads(body)) if body else None
-        except ValueError:
-            entry["shape"] = "<not json>"
-        result["pulse"][path] = entry
-        print(f"pulse {path}: {status}")
+    def ask(prompt):
+        value = getpass.getpass(prompt).strip()
+        secrets.append(value)
+        return value
 
-    if kuma_key:
-        auth = base64.b64encode(f":{kuma_key}".encode()).decode()
+    if args.pulse:
+        headers = {"X-API-Token": ask("Pulse API token (monitoring:read): ")}
+        result["pulse"] = {}
+        for path in PULSE_PATHS:
+            status, body = get(args.pulse.rstrip("/") + path, headers)
+            entry = {"status": status}
+            try:
+                entry["shape"] = shape(json.loads(body)) if body else None
+            except ValueError:
+                entry["shape"] = "<not json>"
+            result["pulse"][path] = entry
+            print(f"pulse {path}: {status}")
+
+    if args.kuma:
+        key = ask("Uptime Kuma API key: ")
+        auth = base64.b64encode(f":{key}".encode()).decode()
         status, body = get(args.kuma.rstrip("/") + "/metrics", {"Authorization": f"Basic {auth}"})
-        result["kuma"]["/metrics"] = {"status": status, "metrics": metrics_shape(body)}
+        result["kuma"] = {"/metrics": {"status": status, "metrics": metrics_shape(body)}}
         print(f"kuma /metrics: {status}")
 
+    if args.proxmox:
+        name = input("Proxmox token id (user@realm!name): ").strip()
+        result["proxmox"] = proxmox_samples(args.proxmox, f"{name}={ask('Proxmox token secret: ')}")
+
     text = json.dumps(result, indent=1, ensure_ascii=False)
-    if (pulse_token and pulse_token in text) or (kuma_key and kuma_key in text):
+    if any(secret and secret in text for secret in secrets):
         sys.exit("A token ended up in the output. Nothing was saved.")
     with open(args.out, "w", encoding="utf-8") as file:
         file.write(text + "\n")

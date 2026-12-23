@@ -7,6 +7,8 @@ export interface Snapshot {
   alerts: Alert[];
   /** Set when the source answered but could not see everything it watches. */
   problem?: string;
+  /** When the source itself measured this. */
+  measuredAt?: Date;
 }
 
 export const emptySnapshot = (): Snapshot => ({

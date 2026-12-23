@@ -1,7 +1,9 @@
 import json
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from collect_api_samples import metrics_shape, shape
+from collect_api_samples import metrics_shape, proxmox_samples, shape
 
 
 class ShapeTest(unittest.TestCase):
@@ -28,6 +30,34 @@ class ShapeTest(unittest.TestCase):
             metrics_shape(text),
             ["# TYPE monitor_status gauge", "monitor_status{monitor_name,monitor_url}"],
         )
+
+    def test_proxmox_hides_names_and_notices_changes(self):
+        reads = []
+
+        class Fake(BaseHTTPRequestHandler):
+            def do_GET(self):
+                reads.append(self.path)
+                row = {"node": "secret-host", "name": "secret-vm", "status": "running", "cpu": 0.1}
+                if self.path.endswith("/qemu"):
+                    row["cpu"] += len(reads)
+                known = self.headers["Authorization"] == "PVEAPIToken=a@pve!b=c"
+                self.send_response(200 if known else 401)
+                self.end_headers()
+                self.wfile.write(json.dumps({"data": [row]}).encode())
+
+            def log_message(self, *_args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            out = proxmox_samples(f"http://127.0.0.1:{server.server_port}", "a@pve!b=c")
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertNotIn("secret", json.dumps(out))
+        self.assertTrue(out["/nodes/<node>/qemu"]["changesWithin3Seconds"])
+        self.assertFalse(out["/nodes/<node>/lxc"]["changesWithin3Seconds"])
 
 
 if __name__ == "__main__":

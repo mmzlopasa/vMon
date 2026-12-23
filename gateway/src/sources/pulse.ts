@@ -18,6 +18,7 @@ const Resource = z.object({
   name: z.string().nullish(),
   displayName: z.string().nullish(),
   uptime: z.number().nullish(),
+  lastSeen: z.number().nullish(),
   cpu: Metric,
   memory: Metric,
   disk: Metric,
@@ -100,6 +101,11 @@ export function parsePulse(text: string, now: Date): Snapshot {
   }
   if (snapshot.machines.length === 0) throw new SourceError('Pulse listed no machines');
   snapshot.alerts = mergePoolAlerts(state.activeAlerts);
+  // The oldest host reading, so the age shown in the app is never flattering.
+  const seen = state.resources
+    .filter((resource) => resource.type === 'agent')
+    .flatMap((resource) => (resource.lastSeen ? [resource.lastSeen] : []));
+  if (seen.length > 0) snapshot.measuredAt = new Date(Math.min(...seen));
   if (lost.size > 0) snapshot.problem = 'Pulse cannot reach every server';
   return snapshot;
 }

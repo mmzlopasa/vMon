@@ -30,7 +30,7 @@
 
 **SQLite comes from Node itself (`node:sqlite`).** No native package to build for the image.
 
-**The stream sends the whole state after each check.** It is small, and the app never has to merge partial updates.
+**The stream sends the whole state when it changes, and every 5 seconds as a sign of life.** It is small, and the app never has to merge partial updates.
 
 **A phone signs in with a key from its own hardware.** Pairing sends the public half (P-256) with a one-time code. Signing in means signing a fresh challenge, `vmon-session-v1` plus the challenge, for a session of one hour. The gateway stores nothing that could be used to sign in.
 
@@ -47,3 +47,7 @@
 **Google's code scanner reads the QR code.** It needs no camera permission. The text can be entered by hand too.
 
 **The finished app is used on an emulator before it is published.** Unit tests run the app before shrinking, and build 11 crashed on the scan button only after it. `scripts/smoke.py` opens the scanner and goes through pairing up to the network.
+
+**The gateway reads every 2 seconds while a phone is watching, otherwise every 15.** Each source has its own timer, so a slow one does not hold back the others.
+
+**The app says how old the numbers are.** The age counts from when Pulse last heard from the server, not from when the phone received them. Pulse reads Proxmox every 10 seconds at best, and Uptime Kuma at the interval set for each monitor.

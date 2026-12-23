@@ -85,7 +85,7 @@ class Connection(
             if (failures == 0) lose(Link.CONNECTING)
             try {
                 val token = api.signIn(paired)
-                // The gateway sends every 15 seconds. A longer silence is a dead line.
+                // The gateway sends at least every 5 seconds. A longer silence is a dead line.
                 api.stream(paired, token).timeout(SILENCE).collect { received ->
                     failures = 0
                     val at = now()
@@ -119,7 +119,7 @@ class Connection(
     }
 
     private companion object {
-        val SILENCE = 60.seconds
-        val RETRY = listOf(1.seconds, 3.seconds, 10.seconds, 30.seconds)
+        val SILENCE = 20.seconds
+        val RETRY = listOf(1.seconds, 2.seconds, 5.seconds)
     }
 }

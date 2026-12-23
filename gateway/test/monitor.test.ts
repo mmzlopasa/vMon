@@ -84,6 +84,47 @@ describe('monitor', () => {
   });
 });
 
+describe('live reading', () => {
+  const slow = 60_000;
+  const start = async (sources: Source[]) => {
+    const monitor = new Monitor({ sources, history, intervalMs: slow, liveIntervalMs: 20 });
+    await monitor.start();
+    return monitor;
+  };
+
+  it('reads fast only while someone is watching', async () => {
+    let reads = 0;
+    const counted: Source = { ...source, read: () => (reads++, answer()) };
+    const monitor = await start([counted]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(reads).toBe(1);
+
+    const leave = monitor.subscribe(() => undefined);
+    await expect.poll(() => reads).toBeGreaterThan(4);
+    leave();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const after = reads;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(reads).toBe(after);
+    monitor.stop();
+  });
+
+  it('is not held back by a source that hangs', async () => {
+    let hang = false;
+    let states = 0;
+    const stuck: Source = {
+      id: 'stuck',
+      demo: true,
+      read: () => (hang ? new Promise(() => undefined) : answer()),
+    };
+    const monitor = await start([source, stuck]);
+    hang = true;
+    monitor.subscribe(() => states++);
+    await expect.poll(() => states).toBeGreaterThan(4);
+    monitor.stop();
+  });
+});
+
 describe('history', () => {
   it('starts empty, then stores only changes', async () => {
     const monitor = monitorFor(history);

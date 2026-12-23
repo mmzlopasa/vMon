@@ -44,6 +44,7 @@ class ScreensTest {
     fun demoIsLabelled() = show(live, "home-dark") {
         compose.onNodeWithText("Demo data", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Needs a look").assertIsDisplayed()
+        compose.onNodeWithText("Live, measured", substring = true).assertIsDisplayed()
         compose.onNodeWithText("3 of 5 OK, 1 off").assertIsDisplayed()
     }
 

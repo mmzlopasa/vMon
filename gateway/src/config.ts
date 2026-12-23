@@ -10,6 +10,8 @@ const Common = z.object({
   VMON_PORT: z.coerce.number().int().min(1).max(65_535).default(8080),
   VMON_LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'debug']).default('info'),
   VMON_INTERVAL_SECONDS: z.coerce.number().int().min(5).max(300).default(15),
+  /** While a phone is watching. */
+  VMON_LIVE_INTERVAL_SECONDS: z.coerce.number().int().min(1).max(60).default(2),
   VMON_DB_PATH: z.string().min(1).default(':memory:'),
 });
 
@@ -41,6 +43,7 @@ export interface Config {
   port: number;
   logLevel: z.infer<typeof Common>['VMON_LOG_LEVEL'];
   intervalMs: number;
+  liveIntervalMs: number;
   dbPath: string;
 }
 
@@ -64,6 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     port: data.VMON_PORT,
     logLevel: data.VMON_LOG_LEVEL,
     intervalMs: data.VMON_INTERVAL_SECONDS * 1000,
+    liveIntervalMs: data.VMON_LIVE_INTERVAL_SECONDS * 1000,
     dbPath: data.VMON_DB_PATH,
   };
 }
