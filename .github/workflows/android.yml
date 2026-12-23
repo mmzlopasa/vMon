@@ -62,3 +62,29 @@ jobs:
           gh release create "$TAG" vMon-demo.apk --prerelease --target "$GITHUB_SHA" \
             --title "vMon demo ${{ github.run_number }}" \
             --notes "Demo build with invented data. It does not connect to any server."
+
+  publish-screenshots:
+    needs: build
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: screenshots-branch
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: screenshots
+          path: shots
+      # One throwaway commit, so rendered images never grow the real history.
+      - name: Replace the screenshots branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots
+          git init -q -b screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "Rendered from ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
