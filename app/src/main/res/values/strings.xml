@@ -29,6 +29,7 @@
         <item quantity="one">%d acknowledged alert</item>
         <item quantity="other">%d acknowledged alerts</item>
     </plurals>
+    <string name="summary_unknown">%d, status unknown</string>
     <string name="summary_ok">%1$d of %2$d OK</string>
     <string name="summary_ok_off">%1$d of %2$d OK, %3$d off</string>
     <string name="nothing_here">Nothing to show yet.</string>

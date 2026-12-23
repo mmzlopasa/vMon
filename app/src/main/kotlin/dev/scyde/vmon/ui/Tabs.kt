@@ -89,10 +89,12 @@ private fun LazyListScope.summary(state: VmonState, onOpen: (Tab) -> Unit) {
         ItemRow(
             status = worst(group.statuses),
             title = stringResource(group.title),
-            detail = if (off == 0) {
-                stringResource(R.string.summary_ok, ok, group.statuses.size)
-            } else {
-                stringResource(R.string.summary_ok_off, ok, group.statuses.size, off)
+            detail = when {
+                // "0 of 5 OK" would sound like an outage.
+                group.statuses.all { it == Status.UNKNOWN } ->
+                    stringResource(R.string.summary_unknown, group.statuses.size)
+                off == 0 -> stringResource(R.string.summary_ok, ok, group.statuses.size)
+                else -> stringResource(R.string.summary_ok_off, ok, group.statuses.size, off)
             },
             label = R.string.open,
             onClick = { onOpen(group.tab) },

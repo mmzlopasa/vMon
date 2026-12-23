@@ -73,7 +73,7 @@ class ScreensTest {
         show(live.copy(state = old, link = Link.OFFLINE), "home-offline") {
             compose.onNodeWithText("No connection to your servers").assertIsDisplayed()
             compose.onNodeWithText("Last update", substring = true).assertIsDisplayed()
-            compose.onNodeWithText("0 of 5 OK").assertIsDisplayed()
+            compose.onNodeWithText("5, status unknown").assertIsDisplayed()
         }
         compose.onNodeWithText("Disconnect this phone").assertExists()
     }
