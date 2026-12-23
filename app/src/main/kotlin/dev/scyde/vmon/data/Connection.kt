@@ -16,7 +16,7 @@ import kotlin.time.Duration.Companion.seconds
 
 enum class Link { CONNECTING, LIVE, OFFLINE, BLOCKED }
 
-enum class PairProblem { NOT_A_CODE, CODE_REFUSED, UNREACHABLE, BLOCKED, REVOKED }
+enum class PairProblem { NOT_A_CODE, CODE_REFUSED, UNREACHABLE, BLOCKED, REVOKED, SCANNER }
 
 sealed interface Screen {
     data class Unpaired(val busy: Boolean = false, val problem: PairProblem? = null) : Screen
@@ -62,6 +62,12 @@ class Connection(
                 },
             )
             false
+        }
+    }
+
+    fun scannerFailed() {
+        if (mutableScreen.value is Screen.Unpaired) {
+            mutableScreen.value = Screen.Unpaired(problem = PairProblem.SCANNER)
         }
     }
 

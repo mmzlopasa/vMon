@@ -150,4 +150,5 @@ private fun problemText(problem: PairProblem): Int = when (problem) {
     PairProblem.UNREACHABLE -> R.string.pair_unreachable
     PairProblem.BLOCKED -> R.string.pair_blocked
     PairProblem.REVOKED -> R.string.pair_revoked
+    PairProblem.SCANNER -> R.string.pair_scanner
 }

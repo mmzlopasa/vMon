@@ -46,6 +46,10 @@ class VmonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun scannerFailed() {
+        connection?.scannerFailed()
+    }
+
     fun forget() {
         val connection = connection ?: return
         val running = job
