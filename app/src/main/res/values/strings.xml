@@ -7,14 +7,57 @@
     <string name="overall_critical">Something is down</string>
     <string name="overall_unknown">Status unknown</string>
     <string name="overall_unknown_detail">Not every source could be checked.</string>
+    <string name="link_connecting">Connecting</string>
+    <string name="link_offline">No connection to your servers</string>
+    <string name="link_blocked">The gateway could not be reached. Something in front of it, such as Cloudflare Access, refused this phone.</string>
+    <string name="last_update">Last update %s. What happened since then is not known.</string>
+    <string name="never_updated">Nothing has been received yet.</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_servers">Servers</string>
+    <string name="tab_sites">Sites</string>
+    <string name="section_sources">Not checked</string>
+    <string name="section_attention">Needs attention</string>
+    <string name="section_acknowledged">Acknowledged</string>
+    <string name="section_summary">Overview</string>
+    <string name="section_hosts">Hosts</string>
+    <string name="section_vms">Virtual machines</string>
+    <string name="section_containers">Containers</string>
+    <string name="show">Show</string>
+    <string name="hide">Hide</string>
+    <string name="open">Open</string>
+    <plurals name="acknowledged_alerts">
+        <item quantity="one">%d acknowledged alert</item>
+        <item quantity="other">%d acknowledged alerts</item>
+    </plurals>
+    <string name="summary_unknown">%d, status unknown</string>
+    <string name="summary_ok">%1$d of %2$d OK</string>
+    <string name="summary_ok_off">%1$d of %2$d OK, %3$d off</string>
+    <string name="nothing_here">Nothing to show yet.</string>
+    <string name="unlock_title">Unlock vMon</string>
+    <string name="unlock">Unlock</string>
+    <string name="pair_title">Connect this phone</string>
+    <string name="pair_intro">Show a pairing code on the gateway, then scan it here. A code works once, for 10 minutes.</string>
+    <string name="pair_scan">Scan code</string>
+    <string name="pair_type">Enter the code as text</string>
+    <string name="pair_field">Pairing text</string>
+    <string name="pair_connect">Connect</string>
+    <string name="pair_busy">Connecting</string>
+    <string name="pair_not_a_code">This is not a vMon pairing code.</string>
+    <string name="pair_code_refused">The code was already used or is older than 10 minutes. Make a new one.</string>
+    <string name="pair_unreachable">The gateway does not answer. Check the internet connection and try again.</string>
+    <string name="pair_blocked">Something in front of the gateway refused the connection. Check the Cloudflare Access token on the gateway.</string>
+    <string name="pair_revoked">This phone no longer has access. Everything it had stored was removed.</string>
+    <string name="forget">Disconnect this phone</string>
+    <string name="forget_question">Disconnect this phone?</string>
+    <string name="forget_detail">You will need a new pairing code to connect again.</string>
+    <string name="forget_confirm">Disconnect</string>
+    <string name="cancel">Cancel</string>
     <plurals name="active_alerts">
         <item quantity="one">%d active alert</item>
         <item quantity="other">%d active alerts</item>
     </plurals>
     <string name="no_alerts">No active alerts</string>
     <string name="section_alerts">Alerts</string>
-    <string name="section_servers">Servers</string>
-    <string name="section_sites">Sites</string>
     <string name="section_storage">Storage</string>
     <string name="status_ok">OK</string>
     <string name="status_warning">Warning</string>
@@ -32,5 +75,4 @@
         <item quantity="one">certificate %d day</item>
         <item quantity="other">certificate %d days</item>
     </plurals>
-    <string name="load_failed">Status could not be loaded.</string>
 </resources>

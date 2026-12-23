@@ -26,3 +26,16 @@ export function report(state: State): string {
     `machines without a reading: cpu ${missing('cpuPercent')}, memory ${missing('memoryPercent')}, disk ${missing('diskPercent')}`,
   ].join('\n');
 }
+
+/** Names everything that is not fine. For the owner's eyes. */
+export function problems(state: State): string {
+  const items = [...state.machines, ...state.sites, ...state.storages].filter(
+    (item) => item.status !== 'ok' && item.status !== 'off',
+  );
+  return [
+    ...items.map(
+      (i) => `${i.status}: ${i.name}${'detail' in i && i.detail ? `, ${i.detail}` : ''}`,
+    ),
+    ...state.alerts.map((a) => `alert ${a.severity}: ${a.title}`),
+  ].join('\n');
+}

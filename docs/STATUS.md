@@ -3,17 +3,17 @@
 | Phase | State |
 | --- | --- |
 | 0. Foundation | Done |
-| 1. Gateway | Code done when its pull request is merged. Still to confirm with one [check](CHECK.md) against the real sources |
-| 2. Pairing and overview | Next |
-| 3 to 8 | Not started |
+| 1. Gateway | Done, confirmed with one [check](CHECK.md) against the real sources |
+| 2. Pairing and overview | Code done when its pull request is merged. Still to confirm on a real phone, see [SETUP.md](SETUP.md) |
+| 3. Notifications | Next |
+| 4 to 8 | Not started |
 
 ## Waiting for the owner
 
-- Phase 1: run the [check](CHECK.md) once and hand over its output in chat.
-- Before phase 2: a private signing key and GitHub Secrets.
+- Phase 2: the signing key, the Cloudflare address and the first pairing, all in [SETUP.md](SETUP.md).
 - Before phase 3: a Firebase project.
 
 ## Not tested yet
 
-- The demo APK on a real phone.
-- The gateway against the real Pulse and Uptime Kuma. Tests use invented data in the collected format.
+- Pairing, the fingerprint lock and the QR scanner on a real phone.
+- The gateway behind the real Cloudflare Access.

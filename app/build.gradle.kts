@@ -19,7 +19,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = env("VMON_VERSION_CODE")?.toInt() ?: 1
-        versionName = "0.0.1"
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -35,8 +35,9 @@ android {
             create("release") {
                 storeFile = file(releaseKeystore)
                 storePassword = env("VMON_KEYSTORE_PASSWORD")
-                keyAlias = env("VMON_KEY_ALIAS")
-                keyPassword = env("VMON_KEY_PASSWORD")
+                storeType = "pkcs12"
+                keyAlias = "vmon"
+                keyPassword = env("VMON_KEYSTORE_PASSWORD")
             }
         }
     }
@@ -62,10 +63,11 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
-    // The demo screen shows the same example that the gateway tests validate.
-    sourceSets.getByName("main").assets.srcDir(rootProject.file("contract/examples"))
+    // Demo builds show the same example that the gateway tests validate.
+    sourceSets.getByName("debug").assets.srcDir(rootProject.file("contract/examples"))
 
     lint {
         warningsAsErrors = false
@@ -88,10 +90,13 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.core.ktx)
     implementation(libs.serialization.json)
+    implementation(libs.okhttp)
+    implementation(libs.code.scanner)
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
     testImplementation(libs.test.core)
     debugImplementation(libs.compose.ui.test.manifest)

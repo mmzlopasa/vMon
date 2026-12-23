@@ -17,6 +17,22 @@ data class VmonState(
     val storages: List<Storage> = emptyList(),
     val alerts: List<Alert>,
 ) {
+    /** The same lists without any claim about how things are now. */
+    fun withoutStatus(): VmonState = copy(
+        overall = Status.UNKNOWN,
+        machines = machines.map {
+            it.copy(
+                status = Status.UNKNOWN,
+                cpuPercent = null,
+                memoryPercent = null,
+                diskPercent = null,
+                uptimeSeconds = null,
+            )
+        },
+        sites = sites.map { it.copy(status = Status.UNKNOWN, responseMs = null) },
+        storages = storages.map { it.copy(status = Status.UNKNOWN) },
+    )
+
     companion object {
         private const val SUPPORTED_SCHEMA = 1
 

@@ -35,7 +35,12 @@ const PulseAlert = z.object({
   message: z.string().nullish(),
   startTime: z.string(),
   acknowledged: z.boolean(),
+  type: z.string(),
+  metadata: z
+    .object({ pool_name: z.string().nullish(), device_name: z.string().nullish() })
+    .nullish(),
 });
+type PulseAlert = z.infer<typeof PulseAlert>;
 
 const PulseState = z.object({
   lastUpdate: z.number(),
@@ -94,7 +99,7 @@ export function parsePulse(text: string, now: Date): Snapshot {
     else if (resource.type === 'storage') snapshot.storages.push(toStorage(resource, lost));
   }
   if (snapshot.machines.length === 0) throw new SourceError('Pulse listed no machines');
-  snapshot.alerts = state.activeAlerts.map(toAlert);
+  snapshot.alerts = mergePoolAlerts(state.activeAlerts);
   if (lost.size > 0) snapshot.problem = 'Pulse cannot reach every server';
   return snapshot;
 }
@@ -149,7 +154,32 @@ function toStorage(r: Resource, lost: ReadonlySet<string>): Storage {
   };
 }
 
-function toAlert(alert: z.infer<typeof PulseAlert>): Alert {
+/**
+ * Pulse 6.11 reports a pool problem once for every storage on the server, so one
+ * missing disk arrives many times. The same pool and disk is one alert here.
+ */
+function mergePoolAlerts(alerts: readonly PulseAlert[]): Alert[] {
+  const merged = new Map<string, Alert>();
+  for (const source of alerts) {
+    const pool = source.metadata?.pool_name;
+    const key = pool
+      ? `pool:${JSON.stringify([source.type, pool, source.metadata?.device_name ?? null])}`
+      : source.id;
+    const alert = { ...toAlert(source), id: key };
+    const seen = merged.get(key);
+    if (!seen) {
+      merged.set(key, pool ? { ...alert, detail: `Pool ${pool}` } : alert);
+      continue;
+    }
+    // The worst copy counts, and all of them must be acknowledged.
+    if (alert.severity === 'critical') seen.severity = 'critical';
+    if (alert.startedAt < seen.startedAt) seen.startedAt = alert.startedAt;
+    seen.acknowledged &&= alert.acknowledged;
+  }
+  return [...merged.values()];
+}
+
+function toAlert(alert: PulseAlert): Alert {
   const startedAt = new Date(alert.startTime);
   if (Number.isNaN(startedAt.getTime())) {
     throw new SourceError('Pulse answered in an unexpected format (activeAlerts)');

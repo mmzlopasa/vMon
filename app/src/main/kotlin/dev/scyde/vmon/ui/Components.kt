@@ -3,6 +3,7 @@ package dev.scyde.vmon.ui
 import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,11 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
@@ -44,65 +46,55 @@ import dev.scyde.vmon.model.Machine
 import dev.scyde.vmon.model.Site
 import dev.scyde.vmon.model.Status
 import dev.scyde.vmon.model.Storage
-import dev.scyde.vmon.model.VmonState
 import kotlin.math.roundToInt
 
-private val Gutter = 20.dp
+val Gutter = 20.dp
 private val Corner = 16.dp
 
+/** The scrolling page every tab uses. */
 @Composable
-fun HomeScreen(state: VmonState?) {
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
-        val direction = LocalLayoutDirection.current
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = insets.calculateStartPadding(direction) + Gutter,
-                end = insets.calculateEndPadding(direction) + Gutter,
-                top = insets.calculateTopPadding() + 24.dp,
-                bottom = insets.calculateBottomPadding() + 32.dp,
-            ),
-        ) {
-            if (state == null) {
-                item { Overall(Status.UNKNOWN, stringResource(R.string.load_failed)) }
-                return@LazyColumn
-            }
-            if (state.demo) item { DemoBanner() }
-            item { Overall(state.overall, overallDetail(state)) }
-            section(R.string.section_alerts, state.alerts) { AlertRow(it) }
-            section(R.string.section_servers, state.machines) { MachineRow(it) }
-            section(R.string.section_sites, state.sites) { SiteRow(it) }
-            section(R.string.section_storage, state.storages) { StorageRow(it) }
-        }
-    }
-}
-
-@Composable
-private fun overallDetail(state: VmonState): String {
-    val active = state.alerts.count { !it.acknowledged }
-    return when {
-        state.overall == Status.UNKNOWN -> stringResource(R.string.overall_unknown_detail)
-        active == 0 -> stringResource(R.string.no_alerts)
-        else -> pluralStringResource(R.plurals.active_alerts, active, active)
-    }
-}
-
-@Composable
-private fun DemoBanner() {
-    Text(
-        text = stringResource(R.string.demo_banner),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 28.dp),
+fun Page(insets: PaddingValues, content: LazyListScope.() -> Unit) {
+    val direction = LocalLayoutDirection.current
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = insets.calculateStartPadding(direction) + Gutter,
+            end = insets.calculateEndPadding(direction) + Gutter,
+            top = insets.calculateTopPadding() + 24.dp,
+            bottom = insets.calculateBottomPadding() + 32.dp,
+        ),
+        content = content,
     )
 }
 
 @Composable
-private fun Overall(status: Status, detail: String) {
+fun PageTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.semantics { heading() },
+    )
+}
+
+@Composable
+fun Note(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun Overall(status: Status, title: String, detail: String) {
     Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
         StatusDot(status, size = 20)
         Spacer(Modifier.height(16.dp))
         Text(
-            text = stringResource(overallTitle(status)),
+            text = title,
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -116,19 +108,25 @@ private fun Overall(status: Status, detail: String) {
     }
 }
 
-private fun <T> LazyListScope.section(@StringRes title: Int, rows: List<T>, row: @Composable (T) -> Unit) {
+fun <T> LazyListScope.section(@StringRes title: Int?, rows: List<T>, row: @Composable (T) -> Unit) {
     if (rows.isEmpty()) return
     item {
-        Text(
-            text = stringResource(title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(top = 32.dp, bottom = 12.dp).semantics { heading() },
-        )
+        if (title == null) {
+            Spacer(Modifier.height(16.dp))
+        } else {
+            Text(
+                text = stringResource(title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(top = 32.dp, bottom = 12.dp).semantics { heading() },
+            )
+        }
     }
     itemsIndexed(rows) { index, item ->
         Column(
-            Modifier.background(MaterialTheme.colorScheme.surfaceContainer, groupShape(index, rows.lastIndex)),
+            Modifier
+                .clip(groupShape(index, rows.lastIndex))
+                .background(MaterialTheme.colorScheme.surfaceContainer),
         ) {
             if (index > 0) {
                 HorizontalDivider(Modifier.padding(start = 42.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -145,7 +143,7 @@ private fun groupShape(index: Int, last: Int): Shape {
 }
 
 @Composable
-private fun AlertRow(alert: Alert) {
+fun AlertRow(alert: Alert) {
     val status = when (alert.severity) {
         "critical" -> Status.CRITICAL
         "warning" -> Status.WARNING
@@ -157,7 +155,7 @@ private fun AlertRow(alert: Alert) {
 }
 
 @Composable
-private fun MachineRow(machine: Machine) {
+fun MachineRow(machine: Machine) {
     val metrics = listOfNotNull(
         machine.cpuPercent?.let { stringResource(R.string.metric_cpu, it.roundToInt()) },
         machine.memoryPercent?.let { stringResource(R.string.metric_memory, it.roundToInt()) },
@@ -167,7 +165,7 @@ private fun MachineRow(machine: Machine) {
 }
 
 @Composable
-private fun SiteRow(site: Site) {
+fun SiteRow(site: Site) {
     val facts = listOfNotNull(
         site.responseMs?.let { stringResource(R.string.site_response, it.roundToInt()) },
         site.certificateDaysLeft?.let { pluralStringResource(R.plurals.site_certificate, it, it) },
@@ -176,7 +174,7 @@ private fun SiteRow(site: Site) {
 }
 
 @Composable
-private fun StorageRow(storage: Storage) {
+fun StorageRow(storage: Storage) {
     val size = storage.totalBytes?.let { Formatter.formatShortFileSize(LocalContext.current, it) }
     val used = storage.usedPercent?.roundToInt()
     val space = when {
@@ -188,18 +186,20 @@ private fun StorageRow(storage: Storage) {
 }
 
 @Composable
-private fun ItemRow(
+fun ItemRow(
     status: Status,
     title: String,
     detail: String?,
     titleLines: Int = 1,
     @StringRes label: Int = statusLabel(status),
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
@@ -256,7 +256,7 @@ private fun statusLabel(status: Status): Int = when (status) {
 }
 
 @StringRes
-private fun overallTitle(status: Status): Int = when (status) {
+fun overallTitle(status: Status): Int = when (status) {
     Status.OK -> R.string.overall_ok
     Status.WARNING -> R.string.overall_warning
     Status.CRITICAL -> R.string.overall_critical

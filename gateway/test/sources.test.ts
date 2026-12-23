@@ -60,6 +60,32 @@ describe('pulse', () => {
     expect(snapshot.alerts[1]).toMatchObject({ title: 'Disk at 91%', detail: 'demo-dns' });
   });
 
+  it('shows one alert for a disk that Pulse reports once per storage', () => {
+    const merged = parsePulse(
+      changed((s) => {
+        const copy = (id: string, level: string, device: string, acknowledged: boolean) => ({
+          ...s.activeAlerts[0],
+          id,
+          level,
+          acknowledged,
+          metadata: { pool_name: 'demo-pool', device_name: device },
+        });
+        s.activeAlerts = [
+          copy('a', 'warning', 'disk-1', true),
+          copy('b', 'critical', 'disk-1', false),
+          copy('c', 'critical', 'disk-2', true),
+          s.activeAlerts[1],
+        ];
+      }),
+      now,
+    );
+    expect(merged.alerts.map((a) => [a.severity, a.acknowledged, a.detail])).toEqual([
+      ['critical', false, 'Pool demo-pool'],
+      ['critical', true, 'Pool demo-pool'],
+      ['warning', false, 'demo-dns'],
+    ]);
+  });
+
   it('is unknown for machines on a server that Pulse cannot reach', () => {
     const lost = parsePulse(
       changed((s) => (s.connectionHealth['demo-node'] = false)),

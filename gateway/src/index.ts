@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { loadConfig } from './config.js';
+import { Devices } from './devices.js';
 import { History } from './history.js';
 import { Monitor } from './monitor.js';
 import { buildServer } from './server.js';
@@ -12,6 +13,7 @@ const manifest = JSON.parse(
 
 const sources = createSources(config.live);
 const history = new History(config.dbPath);
+const devices = new Devices(config.dbPath);
 const monitor = new Monitor({
   sources,
   history,
@@ -19,15 +21,16 @@ const monitor = new Monitor({
   onError: (error) => app.log.error(error, 'check failed'),
 });
 const app = buildServer({
-  sources,
   monitor,
   history,
+  devices,
   version: manifest.version,
   logLevel: config.logLevel,
 });
 app.addHook('onClose', () => {
   monitor.stop();
   history.close();
+  devices.close();
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
