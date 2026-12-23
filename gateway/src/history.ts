@@ -25,6 +25,7 @@ export class History {
   constructor(path: string) {
     this.#db = new DatabaseSync(path);
     this.#db.exec(`
+      PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS items (
         source TEXT NOT NULL, kind TEXT NOT NULL, itemId TEXT NOT NULL,

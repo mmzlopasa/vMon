@@ -1,12 +1,14 @@
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
+import { Devices } from '../src/devices.js';
 import { History } from '../src/history.js';
 import { State } from '../src/model.js';
 import { Monitor } from '../src/monitor.js';
+import { pairingText } from '../src/pairing.js';
 import { buildServer } from '../src/server.js';
-import { createSources } from '../src/sources/index.js';
 import { mockSource } from '../src/sources/mock.js';
 import type { Source } from '../src/sources/source.js';
 
@@ -14,18 +16,58 @@ const history = new History(':memory:');
 let app: FastifyInstance | undefined;
 afterEach(() => app?.close());
 
+const phone = () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  return {
+    publicKey: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+    sign: (text: string) => sign('sha256', Buffer.from(text), privateKey).toString('base64'),
+  };
+};
+type Phone = ReturnType<typeof phone>;
+
 const build = (sources: Source[]) => {
+  let time = Date.now();
+  const devices = new Devices(':memory:', () => new Date(time));
   const monitor = new Monitor({ sources, history, intervalMs: 15_000 });
-  app = buildServer({ sources, monitor, history, version: 'test' });
-  return { app, monitor };
+  const server = buildServer({ monitor, history, devices, version: 'test' });
+  app = server;
+
+  const pair = (key: Phone, code = devices.createCode(), signature?: string) =>
+    server.inject({
+      method: 'POST',
+      url: '/api/v1/pair',
+      payload: {
+        code,
+        name: 'Test phone',
+        publicKey: key.publicKey,
+        signature: signature ?? key.sign(`vmon-pair-v1\n${code}`),
+      },
+    });
+  const challenge = async (): Promise<string> =>
+    (await server.inject({ method: 'POST', url: '/api/v1/session/challenge' })).json().challenge;
+  const signIn = async (key: Phone, deviceId: string, value?: string) => {
+    const text = value ?? (await challenge());
+    const payload = { deviceId, challenge: text, signature: key.sign(`vmon-session-v1\n${text}`) };
+    return server.inject({ method: 'POST', url: '/api/v1/session', payload });
+  };
+  /** A paired phone that is signed in. */
+  const connect = async () => {
+    const key = phone();
+    const deviceId: string = (await pair(key)).json().deviceId;
+    const token: string = (await signIn(key, deviceId)).json().token;
+    const headers = { authorization: `Bearer ${token}` };
+    return { key, deviceId, headers, get: (url: string) => server.inject({ url, headers }) };
+  };
+  const wait = (ms: number) => (time += ms);
+  return { app: server, monitor, devices, pair, challenge, signIn, connect, wait };
 };
 
 describe('server', () => {
   it('serves health and a valid state', async () => {
-    const { app, monitor } = build([mockSource()]);
+    const { app, monitor, connect } = build([mockSource()]);
     await monitor.check();
     expect((await app.inject('/healthz')).json()).toEqual({ status: 'ok', version: 'test' });
-    const state = await app.inject('/api/v1/state');
+    const state = await (await connect()).get('/api/v1/state');
     expect(state.headers['cache-control']).toBe('no-store');
     expect(State.parse(state.json()).overall).toBe('warning');
   });
@@ -41,37 +83,145 @@ describe('server', () => {
         return { ...snapshot, sites: snapshot.sites.map((s) => ({ ...s, status })) };
       },
     };
-    const { app, monitor } = build([flapping]);
+    const { monitor, connect } = build([flapping]);
+    const { get } = await connect();
     await monitor.check();
     status = 'critical';
     await monitor.check();
-    const first = (await app.inject('/api/v1/events?limit=1')).json();
+    const first = (await get('/api/v1/events?limit=1')).json();
     expect(first.events).toHaveLength(1);
-    const next = await app.inject(`/api/v1/events?limit=1&before=${first.nextBefore}`);
+    const next = await get(`/api/v1/events?limit=1&before=${first.nextBefore}`);
     expect(next.json()).toMatchObject({ events: [{ to: 'critical' }], nextBefore: null });
-    expect((await app.inject('/api/v1/events?limit=9999')).statusCode).toBe(400);
+    expect((await get('/api/v1/events?limit=9999')).statusCode).toBe(400);
   });
 
   it('streams the state at once and after every check', async () => {
-    const { app, monitor } = build([mockSource()]);
+    const { app, monitor, devices, connect } = build([mockSource()]);
+    const { deviceId, headers } = await connect();
     const address = await app.listen({ host: '127.0.0.1', port: 0 });
     const received: string[] = [];
-    const socket = new WebSocket(`${address.replace('http', 'ws')}/api/v1/stream`);
+    const socket = new WebSocket(`${address.replace('http', 'ws')}/api/v1/stream`, {
+      headers,
+    } as never);
+    let closed = 0;
+    socket.addEventListener('close', (event) => (closed = event.code));
     socket.addEventListener('message', (message) => {
       received.push(State.parse(JSON.parse(String(message.data))).overall);
     });
     await expect.poll(() => received).toEqual(['unknown']);
     await monitor.check();
     await expect.poll(() => received).toEqual(['unknown', 'warning']);
-    socket.close();
+    devices.revoke(deviceId);
+    await monitor.check();
+    await expect.poll(() => closed).toBe(4403);
+    expect(received).toHaveLength(2);
+
+    const stranger = new WebSocket(`${address.replace('http', 'ws')}/api/v1/stream`);
+    let failed = false;
+    stranger.addEventListener('error', () => (failed = true));
+    await expect.poll(() => failed).toBe(true);
+  });
+});
+
+describe('access', () => {
+  it('is closed to anyone without a paired phone, unknown addresses included', async () => {
+    const { app, monitor } = build([mockSource()]);
+    await monitor.check();
+    for (const url of ['/api/v1/state', '/api/v1/events', '/api/v1/stream', '/nothing', '/']) {
+      for (const authorization of [undefined, 'Bearer nonsense', 'Bearer ']) {
+        const headers = authorization ? { authorization } : {};
+        const answer = await app.inject({ url, headers });
+        expect([url, answer.statusCode]).toEqual([url, 401]);
+        expect(answer.body).not.toContain('demo');
+      }
+    }
   });
 
-  it('refuses real sources while there is no authentication', () => {
-    const live = {
-      pulse: { url: 'http://pulse.example', token: 'x' },
-      kuma: { url: 'http://kuma.example', key: 'x' },
+  it('pairs one phone per code', async () => {
+    const { pair, devices } = build([mockSource()]);
+    const code = devices.createCode();
+    expect((await pair(phone(), code)).statusCode).toBe(200);
+    expect((await pair(phone(), code)).statusCode).toBe(403);
+    expect(devices.list()).toHaveLength(1);
+  });
+
+  it('refuses a wrong or late code, a bad signature and other kinds of keys', async () => {
+    const { pair, devices, wait } = build([mockSource()]);
+    expect((await pair(phone(), 'made-up')).statusCode).toBe(403);
+    const code = devices.createCode();
+    expect((await pair(phone(), code, phone().sign(`vmon-pair-v1\n${code}`))).statusCode).toBe(403);
+    const other = generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
+    const key: Phone = {
+      publicKey: other.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+      sign: (text) => sign('sha256', Buffer.from(text), other.privateKey).toString('base64'),
     };
-    expect(() => build(createSources(live))).toThrow(/authentication/);
+    expect((await pair(key, code)).statusCode).toBe(403);
+    wait(11 * 60_000);
+    expect((await pair(phone(), code)).statusCode).toBe(403);
+    expect(devices.list()).toHaveLength(0);
+  });
+
+  it('signs in only with the right key and a fresh challenge', async () => {
+    const { connect, signIn, challenge, wait } = build([mockSource()]);
+    const { key, deviceId } = await connect();
+    expect((await signIn(phone(), deviceId)).statusCode).toBe(400);
+    const value = await challenge();
+    expect((await signIn(key, deviceId, value)).statusCode).toBe(200);
+    expect((await signIn(key, deviceId, value)).statusCode).toBe(400);
+    const old = await challenge();
+    wait(61_000);
+    expect((await signIn(key, deviceId, old)).statusCode).toBe(400);
+  });
+
+  it('ends a session after an hour', async () => {
+    const { connect, wait } = build([mockSource()]);
+    const { get } = await connect();
+    expect((await get('/api/v1/state')).statusCode).toBe(200);
+    wait(61 * 60_000);
+    expect((await get('/api/v1/state')).statusCode).toBe(401);
+  });
+
+  it('shows nothing to a revoked phone, at once', async () => {
+    const { connect, signIn, devices } = build([mockSource()]);
+    const { key, deviceId, get } = await connect();
+    const other = await connect();
+    expect(devices.revoke(deviceId)).toBe(true);
+    expect((await get('/api/v1/state')).statusCode).toBe(401);
+    expect((await signIn(key, deviceId)).json()).toEqual({ error: 'device_refused' });
+    expect((await other.get('/api/v1/state')).statusCode).toBe(200);
+  });
+
+  it('keeps working when many challenges are asked for', async () => {
+    const { connect, challenge, devices } = build([mockSource()]);
+    for (let i = 0; i < 3000; i++) devices.createChallenge();
+    expect(await challenge()).toBeTruthy();
+    expect((await (await connect()).get('/api/v1/state')).statusCode).toBe(200);
+  });
+});
+
+describe('pairing text', () => {
+  it('holds the address, the code and the access token', () => {
+    const text = pairingText(
+      {
+        VMON_PUBLIC_URL: 'https://vmon.example/',
+        VMON_ACCESS_CLIENT_ID: 'a.access',
+        VMON_ACCESS_CLIENT_SECRET: 's+/=',
+      },
+      'c0de',
+    );
+    const query = new URL(text).searchParams;
+    expect(Object.fromEntries(query)).toEqual({
+      url: 'https://vmon.example',
+      code: 'c0de',
+      id: 'a.access',
+      secret: 's+/=',
+    });
+  });
+
+  it('insists on https and on both halves of the access token', () => {
+    expect(() => pairingText({ VMON_PUBLIC_URL: 'http://vmon.example' }, 'x')).toThrow(/https/);
+    const half = { VMON_PUBLIC_URL: 'https://vmon.example', VMON_ACCESS_CLIENT_ID: 'hunter2' };
+    expect(() => pairingText(half, 'x')).toThrow(/^(?!.*hunter2).*SECRET/);
   });
 });
 

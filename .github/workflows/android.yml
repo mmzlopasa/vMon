@@ -11,6 +11,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.key.outputs.real }}
     timeout-minutes: 40
     env:
       VMON_VERSION_CODE: ${{ github.run_number }}
@@ -23,7 +25,37 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Install the Android platform
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
+      # Pull requests are signed with a throwaway key, made the same way as the
+      # real one. The real key is only used for what is on main.
+      - name: Prepare the signing key
+        id: key
+        env:
+          REAL_KEY: ${{ github.event_name == 'push' && secrets.VMON_KEYSTORE_BASE64 || '' }}
+          REAL_PASSWORD: ${{ github.event_name == 'push' && secrets.VMON_KEYSTORE_PASSWORD || '' }}
+        run: |
+          file="$RUNNER_TEMP/vmon.p12"
+          if [ -n "$REAL_KEY" ] && [ -n "$REAL_PASSWORD" ]; then
+            printf '%s' "$REAL_KEY" | base64 -d > "$file"
+            password="$REAL_PASSWORD"
+            echo "real=true" >> "$GITHUB_OUTPUT"
+          else
+            password=throwaway-password
+            VMON_PASS="$password" scripts/make-signing-key.sh "$file" > /dev/null
+            echo "real=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "VMON_KEYSTORE_FILE=$file" >> "$GITHUB_ENV"
+          echo "VMON_KEYSTORE_PASSWORD=$password" >> "$GITHUB_ENV"
       - run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease --stacktrace
+      - name: Check the signature
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+      - uses: actions/upload-artifact@v7
+        if: steps.key.outputs.real == 'true'
+        with:
+          name: vmon-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -62,6 +94,28 @@ jobs:
           gh release create "$TAG" vMon-demo.apk --prerelease --target "$GITHUB_SHA" \
             --title "vMon demo ${{ github.run_number }}" \
             --notes "Demo build with invented data. It does not connect to any server."
+
+  publish-app:
+    needs: build
+    if: github.event_name == 'push' && needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: vmon-apk
+      - name: Publish the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: build-${{ github.run_number }}
+        run: |
+          mv app-release.apk vMon.apk
+          gh release create "$TAG" vMon.apk --latest --target "$GITHUB_SHA" \
+            --title "vMon build ${{ github.run_number }}" \
+            --notes "The real app. It shows nothing until it is paired with your own gateway."
 
   publish-screenshots:
     needs: build
