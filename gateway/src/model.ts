@@ -17,6 +17,10 @@ export const SourceHealth = z.object({
 });
 export type SourceHealth = z.infer<typeof SourceHealth>;
 
+/** What the app may ask for. There is no forced stop and nothing for a host. */
+export const Action = z.enum(['start', 'shutdown', 'reboot', 'backup']);
+export type Action = z.infer<typeof Action>;
+
 export const Machine = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -26,6 +30,9 @@ export const Machine = z.object({
   memoryPercent: Percent.nullable(),
   diskPercent: Percent.nullable(),
   uptimeSeconds: z.number().int().nonnegative().nullable(),
+  lastBackupAt: Instant.nullable(),
+  /** What is possible now. Empty when actions are not set up or not allowed. */
+  actions: z.array(Action),
 });
 export type Machine = z.infer<typeof Machine>;
 
@@ -35,8 +42,18 @@ export const Site = z.object({
   status: Status,
   responseMs: z.number().nonnegative().nullable(),
   certificateDaysLeft: z.number().int().nullable(),
+  mutedUntil: Instant.nullable(),
 });
 export type Site = z.infer<typeof Site>;
+
+export const Pool = z.object({
+  name: z.string().min(1),
+  state: z.string().min(1),
+  devices: z.array(
+    z.object({ name: z.string(), state: z.string(), errors: z.number().int().nonnegative() }),
+  ),
+});
+export type Pool = z.infer<typeof Pool>;
 
 export const Storage = z.object({
   id: z.string().min(1),
@@ -46,6 +63,7 @@ export const Storage = z.object({
   totalBytes: z.number().int().nonnegative().nullable(),
   /** A plain sentence about what is wrong, when the source gives one. */
   detail: z.string().nullable(),
+  pool: Pool.nullable(),
 });
 export type Storage = z.infer<typeof Storage>;
 
@@ -61,6 +79,13 @@ export const Alert = z.object({
 });
 export type Alert = z.infer<typeof Alert>;
 
+export const Hosting = z.object({
+  services: z.array(z.object({ name: z.string().min(1), status: Status })),
+  accounts: z.number().int().nonnegative(),
+  suspended: z.number().int().nonnegative(),
+});
+export type Hosting = z.infer<typeof Hosting>;
+
 export const State = z.object({
   schemaVersion: z.literal(1),
   /** True when the data is invented for development. The app must label it. */
@@ -72,6 +97,13 @@ export const State = z.object({
   sites: z.array(Site),
   storages: z.array(Storage),
   alerts: z.array(Alert),
+  hosting: Hosting.nullable(),
+  /** The outage the phones were told about. */
+  outage: z.object({ startedAt: Instant, acknowledged: z.boolean() }).nullable(),
+  /** No notifications until then. */
+  mutedUntil: Instant.nullable(),
+  /** The parts that need their own setup on the gateway. */
+  features: z.object({ charts: z.boolean(), monitors: z.boolean() }),
 });
 export type State = z.infer<typeof State>;
 export type Overall = State['overall'];
@@ -80,7 +112,7 @@ export type Overall = State['overall'];
 export const HistoryEvent = z.object({
   id: z.number().int().positive(),
   at: Instant,
-  kind: z.enum(['source', 'machine', 'site', 'storage', 'alert']),
+  kind: z.enum(['source', 'machine', 'site', 'storage', 'alert', 'action']),
   itemId: z.string().min(1),
   name: z.string().min(1),
   from: z.string().nullable(),

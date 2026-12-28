@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Alert, Machine, Status, Storage } from '../model.js';
 import { getText } from './http.js';
 import { guestRef, nodeRef } from './proxmox.js';
-import { emptySnapshot, SourceError, type Snapshot, type Source } from './source.js';
+import { emptySnapshot, SourceError, type ChartRef, type Snapshot, type Source } from './source.js';
 
 // Field names come from the collected samples. The meaning of the values was
 // checked in the Pulse 6.11.0 source: metrics are percentages from 0 to 100,
@@ -15,6 +15,7 @@ const Instance = z.object({ instance: z.string().nullish() });
 const Proxmox = Instance.extend({
   nodeName: z.string().nullish(),
   vmid: z.number().nullish(),
+  lastBackup: z.string().nullish(),
 });
 
 const Resource = z.object({
@@ -30,7 +31,32 @@ const Resource = z.object({
   health: z.object({ verdict: z.string() }).nullish(),
   proxmox: Proxmox.nullish(),
   platformData: Instance.extend({ template: z.boolean().nullish() }).nullish(),
-  storage: z.object({ riskSummary: z.string().nullish() }).nullish(),
+  storage: z
+    .object({
+      type: z.string().nullish(),
+      active: z.boolean().nullish(),
+      enabled: z.boolean().nullish(),
+      riskSummary: z.string().nullish(),
+      zfsPool: z
+        .object({
+          name: z.string().min(1),
+          state: z.string().min(1),
+          devices: z
+            .array(
+              z.object({
+                name: z.string(),
+                state: z.string(),
+                readErrors: z.number().nullish(),
+                writeErrors: z.number().nullish(),
+                checksumErrors: z.number().nullish(),
+              }),
+            )
+            .nullish(),
+        })
+        .nullish(),
+    })
+    .nullish(),
+  metricsTarget: z.object({ resourceId: z.string().min(1) }).nullish(),
 });
 type Resource = z.infer<typeof Resource>;
 
@@ -99,11 +125,16 @@ export function parsePulse(text: string, now: Date): Snapshot {
 
   const snapshot = emptySnapshot();
   const refs = new Map<string, string>();
+  const charts = new Map<string, ChartRef>();
   for (const resource of state.resources) {
     if (resource.platformData?.template) continue;
     const kind = KINDS[resource.type];
     if (kind) {
       snapshot.machines.push(toMachine(resource, kind, lost));
+      if (resource.metricsTarget) {
+        const family = kind === 'host' ? 'nodeData' : 'data';
+        charts.set(resource.id, { family, id: resource.metricsTarget.resourceId });
+      }
       const node = resource.proxmox?.nodeName;
       const vmid = resource.proxmox?.vmid;
       if (node && kind === 'host') refs.set(resource.id, nodeRef(node));
@@ -111,6 +142,7 @@ export function parsePulse(text: string, now: Date): Snapshot {
     } else if (resource.type === 'storage') snapshot.storages.push(toStorage(resource, lost));
   }
   snapshot.refs = refs;
+  snapshot.charts = charts;
   if (snapshot.machines.length === 0) throw new SourceError('Pulse listed no machines');
   snapshot.alerts = mergePoolAlerts(state.activeAlerts);
   // The oldest host reading, so the age shown in the app is never flattering.
@@ -157,11 +189,31 @@ function toMachine(r: Resource, kind: Machine['kind'], lost: ReadonlySet<string>
     memoryPercent: live ? percent(r.memory?.current) : null,
     diskPercent: live ? percent(r.disk?.current) : null,
     uptimeSeconds: live && r.uptime && r.uptime > 0 ? Math.floor(r.uptime) : null,
+    lastBackupAt: instant(r.proxmox?.lastBackup),
+    actions: [],
   };
 }
 
 function toStorage(r: Resource, lost: ReadonlySet<string>): Storage {
   const total = r.disk?.total;
+  const pool = r.storage?.zfsPool;
+  // Pulse 6.11 blames the only ZFS pool of a server on every storage there. LVM
+  // is never on ZFS, so there its judgement has to be made again.
+  const wronglyBlamed = pool && r.storage?.type?.startsWith('lvm');
+  if (wronglyBlamed) {
+    const used = percent(r.disk?.current);
+    const usable = r.storage?.active === true && r.storage.enabled === true && used !== null;
+    const state = status(r, lost);
+    return {
+      id: r.id,
+      name: label(r),
+      status: state === 'unknown' || !usable ? 'unknown' : used >= 90 ? 'warning' : 'ok',
+      usedPercent: used,
+      totalBytes: total !== undefined && total > 0 ? Math.floor(total) : null,
+      detail: null,
+      pool: null,
+    };
+  }
   return {
     id: r.id,
     name: label(r),
@@ -169,6 +221,18 @@ function toStorage(r: Resource, lost: ReadonlySet<string>): Storage {
     usedPercent: percent(r.disk?.current),
     totalBytes: total !== undefined && total > 0 ? Math.floor(total) : null,
     detail: r.storage?.riskSummary || null,
+    pool: pool
+      ? {
+          name: pool.name,
+          state: pool.state,
+          devices: (pool.devices ?? []).map((device) => ({
+            name: device.name,
+            state: device.state,
+            errors:
+              (device.readErrors ?? 0) + (device.writeErrors ?? 0) + (device.checksumErrors ?? 0),
+          })),
+        }
+      : null,
   };
 }
 
@@ -214,6 +278,12 @@ function toAlert(alert: PulseAlert): Alert {
     acknowledged: alert.acknowledged,
     category: alert.type.startsWith('connection') ? 'connection' : 'resource',
   };
+}
+
+/** Pulse writes the year 1 for "never". */
+function instant(value: string | null | undefined): string | null {
+  const date = new Date(value ?? '');
+  return Number.isNaN(date.getTime()) || date.getUTCFullYear() < 2000 ? null : date.toISOString();
 }
 
 const label = (r: Resource): string => r.displayName || r.name || r.id;

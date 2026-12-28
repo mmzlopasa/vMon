@@ -53,6 +53,7 @@ describe('pulse', () => {
         usedPercent: 48,
         totalBytes: 4_000_000_000_000,
         detail: 'Pool demo-pool is degraded',
+        pool: null,
       },
     ]);
     expect(snapshot.alerts[0]).toMatchObject({
@@ -62,6 +63,34 @@ describe('pulse', () => {
       startedAt: '2025-12-31T22:00:00.500Z',
     });
     expect(snapshot.alerts[1]).toMatchObject({ title: 'Disk at 91%', detail: 'demo-dns' });
+  });
+
+  it('does not blame LVM for a ZFS pool', () => {
+    const read = (type: string, storage = {}) =>
+      parsePulse(
+        changed((s) => {
+          const entry = s.resources.find((r: { id: string }) => r.id === 'st-1');
+          entry.storage = {
+            ...entry.storage,
+            type,
+            active: true,
+            enabled: true,
+            zfsPool: {
+              name: 'demo-pool',
+              state: 'DEGRADED',
+              devices: [{ name: 'disk-1', state: 'UNAVAIL', readErrors: 2, writeErrors: 1 }],
+            },
+            ...storage,
+          };
+        }),
+        now,
+      ).storages[0];
+    expect(read('zfspool')).toMatchObject({
+      status: 'warning',
+      pool: { state: 'DEGRADED', devices: [{ name: 'disk-1', state: 'UNAVAIL', errors: 3 }] },
+    });
+    expect(read('lvmthin')).toMatchObject({ status: 'ok', pool: null, detail: null });
+    expect(read('lvmthin', { active: false })).toMatchObject({ status: 'unknown' });
   });
 
   it('shows one alert for a disk that Pulse reports once per storage', () => {

@@ -1,4 +1,4 @@
-import type { Machine, Overall, SourceHealth, State } from './model.js';
+import type { Hosting, Machine, Overall, SourceHealth, State } from './model.js';
 import { SourceError, type LiveReading, type Snapshot, type Source } from './sources/source.js';
 
 export const SOURCE_TIMEOUT_MS = 10_000;
@@ -47,6 +47,10 @@ export function buildState(
     sites: snapshots.flatMap((snapshot) => snapshot.sites),
     storages: snapshots.flatMap((snapshot) => snapshot.storages),
     alerts: snapshots.flatMap((snapshot) => snapshot.alerts),
+    hosting: snapshots.find((snapshot) => snapshot.hosting)?.hosting ?? null,
+    outage: null,
+    mutedUntil: null,
+    features: { charts: false, monitors: false },
   };
   return { ...state, overall: overallStatus(state) };
 }
@@ -97,9 +101,12 @@ export function expired(state: State): State {
 }
 
 /** Alerts stay: a problem seen before the silence is still worth showing. */
-function withoutReadings<T extends Pick<Snapshot, 'machines' | 'sites' | 'storages' | 'alerts'>>(
-  snapshot: T,
-): Pick<Snapshot, 'machines' | 'sites' | 'storages' | 'alerts'> {
+function withoutReadings(
+  snapshot: Pick<Snapshot, 'machines' | 'sites' | 'storages' | 'alerts'> & {
+    hosting?: Hosting | null;
+  },
+): Pick<Snapshot, 'machines' | 'sites' | 'storages' | 'alerts' | 'hosting'> {
+  const { hosting } = snapshot;
   return {
     machines: snapshot.machines.map((machine) => ({
       ...machine,
@@ -108,10 +115,19 @@ function withoutReadings<T extends Pick<Snapshot, 'machines' | 'sites' | 'storag
       memoryPercent: null,
       diskPercent: null,
       uptimeSeconds: null,
+      actions: [],
     })),
     sites: snapshot.sites.map((site) => ({ ...site, status: 'unknown', responseMs: null })),
     storages: snapshot.storages.map((storage) => ({ ...storage, status: 'unknown' })),
     alerts: snapshot.alerts,
+    ...(hosting
+      ? {
+          hosting: {
+            ...hosting,
+            services: hosting.services.map(({ name }) => ({ name, status: 'unknown' as const })),
+          },
+        }
+      : {}),
   };
 }
 

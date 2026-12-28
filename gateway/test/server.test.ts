@@ -1,5 +1,7 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
@@ -9,7 +11,11 @@ import { State } from '../src/model.js';
 import { Monitor } from '../src/monitor.js';
 import { pairingText } from '../src/pairing.js';
 import { Push, type Firebase } from '../src/push.js';
-import { buildServer } from '../src/server.js';
+import { Actions } from '../src/actions.js';
+import { Control } from '../src/control.js';
+import { Notifier } from '../src/notifier.js';
+import { Updates } from '../src/update.js';
+import { buildServer, type ServerOptions } from '../src/server.js';
 import { mockSource } from '../src/sources/mock.js';
 import type { Source } from '../src/sources/source.js';
 
@@ -26,17 +32,49 @@ const phone = () => {
 };
 type Phone = ReturnType<typeof phone>;
 
-const build = (sources: Source[], firebase: Firebase | null = null) => {
+const build = (
+  sources: Source[],
+  firebase: Firebase | null = null,
+  parts: Pick<ServerOptions, 'actions' | 'charts' | 'kumaAdmin'> = {
+    actions: null,
+    charts: null,
+    kumaAdmin: null,
+  },
+) => {
   let time = Date.now();
   const devices = new Devices(':memory:', () => new Date(time));
-  const monitor = new Monitor({ sources, history, intervalMs: 15_000 });
+  const control = new Control(':memory:', () => new Date(time));
+  const notifier = new Notifier({ load: () => null, save: () => undefined }, () => undefined);
+  const monitor: Monitor = new Monitor({
+    sources,
+    history,
+    intervalMs: 15_000,
+    decorate: (state) =>
+      control.apply({
+        ...state,
+        machines: state.machines.map((machine) => ({
+          ...machine,
+          actions: parts.actions?.available(machine, monitor.refOf(machine.id)) ?? [],
+        })),
+      }),
+  });
   const push = new Push({
     dbPath: ':memory:',
     devices,
     firebase,
     fetch: () => Promise.reject(new Error('offline')),
   });
-  const server = buildServer({ monitor, history, devices, push, version: 'test' });
+  const server = buildServer({
+    monitor,
+    history,
+    devices,
+    push,
+    control,
+    notifier,
+    updates: new Updates(() => Promise.reject(new Error('offline'))),
+    ...parts,
+    version: 'test',
+  });
   server.addHook('onClose', () => push.close());
   app = server;
 
@@ -64,7 +102,14 @@ const build = (sources: Source[], firebase: Firebase | null = null) => {
     const deviceId: string = (await pair(key)).json().deviceId;
     const token: string = (await signIn(key, deviceId)).json().token;
     const headers = { authorization: `Bearer ${token}` };
-    return { key, deviceId, headers, get: (url: string) => server.inject({ url, headers }) };
+    return {
+      key,
+      deviceId,
+      headers,
+      get: (url: string) => server.inject({ url, headers }),
+      post: (url: string, payload: object) =>
+        server.inject({ method: 'POST', url, headers, payload }),
+    };
   };
   const wait = (ms: number) => (time += ms);
   return { app: server, monitor, devices, pair, challenge, signIn, connect, wait };
@@ -260,6 +305,124 @@ describe('pairing text', () => {
     expect(() => pairingText({ VMON_PUBLIC_URL: 'http://vmon.example' }, 'x')).toThrow(/https/);
     const half = { VMON_PUBLIC_URL: 'https://vmon.example', VMON_ACCESS_CLIENT_ID: 'hunter2' };
     expect(() => pairingText(half, 'x')).toThrow(/^(?!.*hunter2).*SECRET/);
+  });
+});
+
+describe('owner', () => {
+  const requests: string[] = [];
+  let upstream: Server | undefined;
+  afterEach(() => {
+    requests.length = 0;
+    upstream?.close();
+  });
+  /** A pretend Proxmox. Nothing here ever reaches a real one. */
+  const fakeProxmox = async (exit = 'OK') => {
+    upstream = createServer((request, response) => {
+      let body = '';
+      request.on('data', (part: Buffer) => (body += part.toString()));
+      request.on('end', () => {
+        requests.push(`${request.method} ${request.url} ${body}`.trim());
+        const status = { data: { status: 'stopped', exitstatus: exit } };
+        response.end(JSON.stringify(request.method === 'GET' ? status : { data: 'UPID:x' }));
+      });
+    });
+    await new Promise<void>((resolve) => upstream?.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+    return new Actions({ url, token: 'a@pve!b=c', protectedIds: [102], backupStorage: 'backups' });
+  };
+  const mock = mockSource();
+  const withRefs: Source = {
+    ...mock,
+    read: async (signal) => {
+      const snapshot = await mock.read(signal);
+      const refs = snapshot.machines.map((m): [string, string] => [
+        m.id,
+        m.kind === 'host' ? 'node/demo-node' : `guest/demo-node/${m.id.split('-')[1]}`,
+      ]);
+      return { ...snapshot, refs: new Map(refs) };
+    },
+  };
+  const setUp = async (actions: Actions | null) => {
+    const built = build([withRefs], null, { actions, charts: null, kumaAdmin: null });
+    await built.monitor.check();
+    const client = await built.connect();
+    const act = async (action: string, machineId: string, signed = `${action}\n${machineId}`) => {
+      const challenge = await built.challenge();
+      const signature = client.key.sign(`vmon-action-v1\n${challenge}\n${signed}`);
+      return client.post('/api/v1/actions', { action, machineId, challenge, signature });
+    };
+    return { ...built, client, act };
+  };
+
+  it('runs a signed action and writes it down', async () => {
+    const { act, client } = await setUp(await fakeProxmox());
+    expect((await act('reboot', 'vm-101')).json()).toEqual({ started: true });
+    expect((await act('backup', 'ct-201')).statusCode).toBe(200);
+    expect(requests).toEqual([
+      'POST /api2/json/nodes/demo-node/qemu/101/status/reboot',
+      'POST /api2/json/nodes/demo-node/vzdump vmid=201&storage=backups&mode=snapshot&compress=zstd',
+    ]);
+    const { events } = (await client.get('/api/v1/events')).json();
+    expect(events[1]).toMatchObject({
+      kind: 'action',
+      name: 'demo-web',
+      from: 'Test phone',
+      to: 'reboot requested',
+    });
+  });
+
+  it.each([
+    ['a host', 'reboot', 'host-1', undefined],
+    ['a protected machine', 'shutdown', 'vm-102', undefined],
+    ['starting what runs', 'start', 'vm-101', undefined],
+    ['a forced stop', 'stop', 'vm-101', undefined],
+    ['deleting', 'delete', 'vm-101', undefined],
+    ['a signature for something else', 'reboot', 'vm-101', 'start\nvm-103'],
+    ['an unknown machine', 'reboot', 'vm-999', undefined],
+  ])('refuses %s without asking Proxmox', async (_name, action, id, signed) => {
+    const { act } = await setUp(await fakeProxmox());
+    expect((await act(action, id, signed)).statusCode).toBeGreaterThanOrEqual(400);
+    expect(requests).toEqual([]);
+  });
+
+  it('refuses a used or old confirmation', async () => {
+    const { client, challenge, wait } = await setUp(await fakeProxmox());
+    const text = await challenge();
+    const signature = client.key.sign(`vmon-action-v1\n${text}\nreboot\nvm-101`);
+    const body = { action: 'reboot', machineId: 'vm-101', challenge: text, signature };
+    expect((await client.post('/api/v1/actions', body)).statusCode).toBe(200);
+    expect((await client.post('/api/v1/actions', body)).statusCode).toBe(403);
+    const old = await challenge();
+    wait(10 * 60_000);
+    const late = client.key.sign(`vmon-action-v1\n${old}\nreboot\nvm-101`);
+    const lateBody = { ...body, challenge: old, signature: late };
+    expect((await client.post('/api/v1/actions', lateBody)).statusCode).toBe(403);
+    expect(requests).toHaveLength(1);
+  });
+
+  it('offers nothing that is not set up', async () => {
+    const { act, client, monitor } = await setUp(null);
+    expect(monitor.current().machines.every((m) => m.actions.length === 0)).toBe(true);
+    expect((await act('reboot', 'vm-101')).statusCode).toBe(403);
+    expect((await client.get('/api/v1/monitors')).statusCode).toBe(404);
+    expect((await client.get('/api/v1/charts?machine=vm-101&range=1h')).statusCode).toBe(404);
+    expect((await client.get('/api/v1/update')).json()).toEqual({ update: null });
+  });
+
+  it('acknowledges and mutes', async () => {
+    const { client, monitor, app } = await setUp(null);
+    const [alert] = monitor.current().alerts;
+    await client.post('/api/v1/alerts/acknowledge', { id: alert?.id });
+    expect(monitor.current().alerts[0]?.acknowledged).toBe(true);
+    await client.post('/api/v1/mute', { key: 'all', minutes: 60 });
+    await client.post('/api/v1/mute', { key: 'site:s1', minutes: 60 });
+    expect(monitor.current().mutedUntil).not.toBeNull();
+    expect(monitor.current().sites.filter((site) => site.mutedUntil)).toHaveLength(1);
+    await client.post('/api/v1/mute', { key: 'all', minutes: 0 });
+    expect(monitor.current().mutedUntil).toBeNull();
+    expect((await client.post('/api/v1/mute', { key: 'x', minutes: 1 })).statusCode).toBe(400);
+    const open = await app.inject({ method: 'POST', url: '/api/v1/mute', payload: {} });
+    expect(open.statusCode).toBe(401);
   });
 });
 

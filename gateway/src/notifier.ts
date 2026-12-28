@@ -25,6 +25,8 @@ interface Memory {
     lastSound: number;
     reminders: number;
     lastText: string;
+    /** The owner has seen it. No more reminders, unless something new falls. */
+    seen?: boolean;
   } | null;
   /** Alerts the phones were told about. */
   alerts: Record<string, { title: string; severity: string; since: string }>;
@@ -51,6 +53,7 @@ const SOURCE_NAMES: Record<string, string> = {
   pulse: 'Pulse',
   kuma: 'Uptime Kuma',
   proxmox: 'Proxmox',
+  hosting: 'The hosting server',
 };
 
 /**
@@ -76,13 +79,52 @@ export class Notifier {
     this.#memory = parseMemory(store.load());
   }
 
-  update(state: State): void {
+  get outage(): State['outage'] {
+    const { outage } = this.#memory;
+    return (
+      outage && {
+        startedAt: new Date(outage.startedAt).toISOString(),
+        acknowledged: outage.seen === true,
+      }
+    );
+  }
+
+  acknowledgeOutage(): void {
+    if (!this.#memory.outage) return;
+    this.#memory.outage.seen = true;
+    this.#store.save(JSON.stringify(this.#memory));
+  }
+
+  update(full: State): void {
+    // Nothing is lost: what is still wrong afterwards is announced then.
+    if (full.mutedUntil) return;
+    const state = { ...full, sites: full.sites.filter((site) => !site.mutedUntil) };
     const before = JSON.stringify(this.#memory);
     const now = this.#now().getTime();
+    this.#forgetMuted(full);
     this.#updateOutage(state, now);
     this.#updateAlerts(state);
     const after = JSON.stringify(this.#memory);
     if (after !== before) this.#store.save(after);
+  }
+
+  /** A muted site leaves an outage without a word, because it did not recover. */
+  #forgetMuted(state: State): void {
+    const { outage } = this.#memory;
+    if (!outage) return;
+    const muted = new Set(state.sites.filter((s) => s.mutedUntil).map((s) => `site:${s.id}`));
+    const left = Object.entries(outage.problems).filter(([key]) => !muted.has(key));
+    outage.problems = Object.fromEntries(left);
+    if (left.length > 0) return;
+    this.#memory.outage = null;
+    this.#send({
+      key: 'outage',
+      level: 'cancel',
+      title: '',
+      body: '',
+      since: new Date(outage.startedAt).toISOString(),
+      silent: true,
+    });
   }
 
   #updateOutage(state: State, now: number): void {
@@ -108,6 +150,7 @@ export class Notifier {
       } else if (now - outage.startedAt > GATHERING) {
         sound = true;
       }
+      delete outage.seen;
       for (const [key, { label }] of this.#pending) {
         outage.problems[key] = { label, okSince: null };
       }
@@ -145,7 +188,7 @@ export class Notifier {
     if (down.length === 0) return;
 
     const wait = REMINDERS[Math.min(outage.reminders, REMINDERS.length - 1)] ?? 0;
-    if (!sound && now - outage.lastSound >= wait) {
+    if (!sound && !outage.seen && now - outage.lastSound >= wait) {
       sound = true;
       outage.reminders += 1;
     }
@@ -159,7 +202,12 @@ export class Notifier {
 
   #updateAlerts(state: State): void {
     // While a server is out of reach, alerts about it are guesses. They wait.
-    if (state.sources.some((source) => source.id !== 'kuma' && source.status !== 'ok')) return;
+    if (
+      state.sources.some(
+        (source) => (source.id === 'pulse' || source.id === 'proxmox') && source.status !== 'ok',
+      )
+    )
+      return;
 
     const told = this.#memory.alerts;
     const wanted = state.alerts.filter(

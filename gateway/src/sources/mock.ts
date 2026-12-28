@@ -17,8 +17,22 @@ export function mockSource(now: () => Date = () => new Date()): Source {
           machine('vm-103', 'demo-archive', 'vm', 'off', null, null, null, null),
         ],
         sites: [
-          { id: 's1', name: 'Demo shop', status: 'ok', responseMs: 128, certificateDaysLeft: 61 },
-          { id: 's2', name: 'Demo mail', status: 'ok', responseMs: 74, certificateDaysLeft: 23 },
+          {
+            id: 's1',
+            name: 'Demo shop',
+            status: 'ok',
+            responseMs: 128,
+            certificateDaysLeft: 61,
+            mutedUntil: null,
+          },
+          {
+            id: 's2',
+            name: 'Demo mail',
+            status: 'ok',
+            responseMs: 74,
+            certificateDaysLeft: 23,
+            mutedUntil: null,
+          },
         ],
         storages: [
           {
@@ -28,6 +42,14 @@ export function mockSource(now: () => Date = () => new Date()): Source {
             usedPercent: 48,
             totalBytes: 4_000_000_000_000,
             detail: null,
+            pool: {
+              name: 'demo-pool',
+              state: 'ONLINE',
+              devices: [
+                { name: 'disk-1', state: 'ONLINE', errors: 0 },
+                { name: 'disk-2', state: 'ONLINE', errors: 0 },
+              ],
+            },
           },
         ],
         alerts: [
@@ -56,5 +78,16 @@ function machine(
   diskPercent: number | null,
   uptimeSeconds: number | null,
 ): Snapshot['machines'][number] {
-  return { id, name, kind, status, cpuPercent, memoryPercent, diskPercent, uptimeSeconds };
+  return {
+    id,
+    name,
+    kind,
+    status,
+    cpuPercent,
+    memoryPercent,
+    diskPercent,
+    uptimeSeconds,
+    lastBackupAt: null,
+    actions: [],
+  };
 }
