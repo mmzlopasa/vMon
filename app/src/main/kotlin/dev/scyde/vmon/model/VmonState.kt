@@ -17,6 +17,10 @@ data class VmonState(
     val sites: List<Site>,
     val storages: List<Storage> = emptyList(),
     val alerts: List<Alert>,
+    val hosting: Hosting? = null,
+    val outage: Outage? = null,
+    val mutedUntil: String? = null,
+    val features: Features = Features(),
 ) {
     /** The same lists without any claim about how things are now. */
     fun withoutStatus(): VmonState = copy(
@@ -28,10 +32,15 @@ data class VmonState(
                 memoryPercent = null,
                 diskPercent = null,
                 uptimeSeconds = null,
+                actions = emptyList(),
             )
         },
         sites = sites.map { it.copy(status = Status.UNKNOWN, responseMs = null) },
         storages = storages.map { it.copy(status = Status.UNKNOWN) },
+        hosting = hosting?.let { hosting ->
+            hosting.copy(services = hosting.services.map { it.copy(status = Status.UNKNOWN) })
+        },
+        outage = null,
     )
 
     /** Age of the oldest measurement when this state was made. Uses only the gateway's clock. */
@@ -95,6 +104,9 @@ data class Machine(
     val memoryPercent: Double?,
     val diskPercent: Double?,
     val uptimeSeconds: Long?,
+    val lastBackupAt: String? = null,
+    /** Names from the gateway. Ones this version does not know are not offered. */
+    val actions: List<String> = emptyList(),
 )
 
 @Serializable
@@ -104,6 +116,7 @@ data class Site(
     val status: Status = Status.UNKNOWN,
     val responseMs: Double?,
     val certificateDaysLeft: Int?,
+    val mutedUntil: String? = null,
 )
 
 @Serializable
@@ -114,7 +127,27 @@ data class Storage(
     val usedPercent: Double?,
     val totalBytes: Long?,
     val detail: String?,
+    val pool: Pool? = null,
 )
+
+@Serializable
+data class Pool(val name: String, val state: String, val devices: List<PoolDevice>)
+
+@Serializable
+data class PoolDevice(val name: String, val state: String, val errors: Long)
+
+@Serializable
+data class Hosting(val services: List<HostingService>, val accounts: Int, val suspended: Int)
+
+@Serializable
+data class HostingService(val name: String, val status: Status = Status.UNKNOWN)
+
+@Serializable
+data class Outage(val startedAt: String, val acknowledged: Boolean)
+
+/** Parts that the gateway has been given access for. */
+@Serializable
+data class Features(val charts: Boolean = false, val monitors: Boolean = false)
 
 @Serializable
 data class Alert(

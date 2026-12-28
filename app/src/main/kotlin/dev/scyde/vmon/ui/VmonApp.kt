@@ -32,6 +32,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.scyde.vmon.R
+import dev.scyde.vmon.data.OwnerApi
 import dev.scyde.vmon.data.PairProblem
 import dev.scyde.vmon.data.Screen
 import dev.scyde.vmon.push.PushStatus
@@ -40,23 +41,36 @@ enum class Tab(@param:StringRes val title: Int, @param:DrawableRes val icon: Int
     HOME(R.string.tab_home, R.drawable.ic_home),
     SERVERS(R.string.tab_servers, R.drawable.ic_servers),
     SITES(R.string.tab_sites, R.drawable.ic_sites),
+    HISTORY(R.string.tab_history, R.drawable.ic_history),
+    MORE(R.string.tab_more, R.drawable.ic_more),
 }
+
+enum class Kind { MACHINE, STORAGE, SITE, MONITORS, MONITOR }
+
+/** A page above the tabs. A monitor without an [id] is a new one. */
+data class Place(val kind: Kind, val id: String? = null) : java.io.Serializable
 
 @Composable
 fun VmonApp(
     screen: Screen,
+    owner: OwnerApi,
     push: PushStatus = PushStatus.CHECKING,
     onScan: () -> Unit = {},
     onPairText: (String) -> Unit = {},
     onPush: () -> Unit = {},
     onForget: () -> Unit = {},
     firstTab: Tab = Tab.HOME,
+    firstPlace: Place? = null,
 ) {
     when (screen) {
         is Screen.Unpaired -> PairScreen(screen, onScan, onPairText)
         is Screen.Overview -> {
             var tab by rememberSaveable { mutableStateOf(firstTab) }
+            var places by rememberSaveable { mutableStateOf(ArrayList(listOfNotNull(firstPlace))) }
+            val open = { place: Place -> places = ArrayList(places + place) }
+            val back = { places = ArrayList(places.dropLast(1)) }
             BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME }
+            BackHandler(enabled = places.isNotEmpty()) { back() }
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
@@ -64,7 +78,10 @@ fun VmonApp(
                         Tab.entries.forEach {
                             NavigationBarItem(
                                 selected = it == tab,
-                                onClick = { tab = it },
+                                onClick = {
+                                    places = ArrayList()
+                                    tab = it
+                                },
                                 icon = { Icon(painterResource(it.icon), contentDescription = null) },
                                 label = { Text(stringResource(it.title)) },
                             )
@@ -72,10 +89,17 @@ fun VmonApp(
                     }
                 },
             ) { insets ->
+                val place = places.lastOrNull()
+                if (place != null) {
+                    PlacePage(place, screen, owner, insets, onOpen = open, onBack = back)
+                    return@Scaffold
+                }
                 when (tab) {
-                    Tab.HOME -> HomeTab(screen, push, insets, onOpen = { tab = it }, onPush = onPush, onForget = onForget)
-                    Tab.SERVERS -> ServersTab(screen, insets)
-                    Tab.SITES -> SitesTab(screen, insets)
+                    Tab.HOME -> HomeTab(screen, owner, insets, onTab = { tab = it }, onOpen = open)
+                    Tab.SERVERS -> ServersTab(screen, insets, open)
+                    Tab.SITES -> SitesTab(screen, insets, open)
+                    Tab.HISTORY -> HistoryTab(screen, owner, insets)
+                    Tab.MORE -> MoreTab(screen, owner, push, insets, onPush = onPush, onForget = onForget)
                 }
             }
         }

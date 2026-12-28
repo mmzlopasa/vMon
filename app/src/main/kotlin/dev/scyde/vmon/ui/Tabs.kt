@@ -3,10 +3,12 @@ package dev.scyde.vmon.ui
 import android.os.SystemClock
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,7 +26,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.scyde.vmon.R
 import dev.scyde.vmon.data.Link
+import dev.scyde.vmon.data.OwnerApi
 import dev.scyde.vmon.data.Screen
+import dev.scyde.vmon.model.Alert
+import dev.scyde.vmon.model.Machine
 import dev.scyde.vmon.model.Status
 import dev.scyde.vmon.model.VmonState
 import dev.scyde.vmon.push.PushStatus
@@ -35,12 +40,13 @@ private val needsAttention = setOf(Status.CRITICAL, Status.WARNING, Status.UNKNO
 @Composable
 fun HomeTab(
     screen: Screen.Overview,
-    push: PushStatus,
+    owner: OwnerApi,
     insets: PaddingValues,
-    onOpen: (Tab) -> Unit,
-    onPush: () -> Unit,
-    onForget: () -> Unit,
+    onTab: (Tab) -> Unit,
+    onOpen: (Place) -> Unit,
 ) {
+    val errand = rememberErrand()
+    var alertId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAcknowledged by rememberSaveable { mutableStateOf(false) }
     val state = screen.state
     val live = screen.link == Link.LIVE
@@ -50,6 +56,10 @@ fun HomeTab(
             item { Note(stringResource(R.string.demo_banner), Modifier.padding(bottom = 28.dp)) }
         }
         item { Headline(screen) }
+        if (live && state?.mutedUntil != null) {
+            item { Note(stringResource(R.string.muted_until, moment(state.mutedUntil)), Modifier.padding(top = 8.dp)) }
+        }
+        item { ErrandNote(errand) }
         if (state != null) {
             val open = state.alerts.filter { !it.acknowledged }
             val acknowledged = state.alerts.filter { it.acknowledged }
@@ -58,10 +68,22 @@ fun HomeTab(
                     ItemRow(Status.UNKNOWN, it.id, it.message, titleLines = 2)
                 }
             }
-            section(R.string.section_alerts, open) { AlertRow(it) }
+            state.outage?.let { outage ->
+                section(R.string.section_outage, listOf(outage)) {
+                    ItemRow(
+                        status = Status.CRITICAL,
+                        title = stringResource(R.string.outage_since, moment(it.startedAt)),
+                        detail = stringResource(if (it.acknowledged) R.string.outage_known else R.string.outage_reminds),
+                        titleLines = 2,
+                        label = if (it.acknowledged) R.string.acknowledged else R.string.acknowledge,
+                        onClick = if (it.acknowledged) null else ({ errand.run { owner.acknowledge("outage") } }),
+                    )
+                }
+            }
+            section(R.string.section_alerts, open) { AlertRow(it, onClick = { alertId = it.id }) }
             // Without a connection everything is unknown, so a list says nothing.
-            if (live) attention(state)
-            summary(state, onOpen)
+            if (live) attention(state, onOpen)
+            summary(state, onTab)
             if (acknowledged.isNotEmpty()) {
                 section(R.string.section_acknowledged, listOf(acknowledged.size)) { count ->
                     ItemRow(
@@ -72,18 +94,47 @@ fun HomeTab(
                         onClick = { showAcknowledged = !showAcknowledged },
                     )
                 }
-                if (showAcknowledged) section(null, acknowledged) { AlertRow(it) }
+                if (showAcknowledged) section(null, acknowledged) { AlertRow(it, onClick = { alertId = it.id }) }
             }
         }
-        if (state?.demo != true) {
-            if (live) section(R.string.section_notifications, listOf(push)) { PushRow(it, onPush) }
-            item { Forget(onForget) }
-        }
+    }
+
+    state?.alerts?.find { it.id == alertId }?.let { alert ->
+        AlertDetails(
+            alert,
+            canAcknowledge = live && !alert.acknowledged,
+            onAcknowledge = {
+                alertId = null
+                errand.run { owner.acknowledge(alert.id) }
+            },
+            onClose = { alertId = null },
+        )
     }
 }
 
 @Composable
-private fun PushRow(status: PushStatus, onClick: () -> Unit) {
+private fun AlertDetails(alert: Alert, canAcknowledge: Boolean, onAcknowledge: () -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(alert.title) },
+        text = {
+            Text(
+                listOfNotNull(
+                    alert.detail,
+                    stringResource(R.string.alert_since, moment(alert.startedAt)),
+                    if (canAcknowledge) stringResource(R.string.acknowledge_detail) else null,
+                ).joinToString("\n\n"),
+            )
+        },
+        confirmButton = {
+            if (canAcknowledge) TextButton(onClick = onAcknowledge) { Text(stringResource(R.string.acknowledge)) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+@Composable
+fun PushRow(status: PushStatus, onClick: () -> Unit) {
     val (color, title, detail) = when (status) {
         PushStatus.CHECKING -> Triple(Status.OFF, R.string.push_checking, null)
         PushStatus.ON -> Triple(Status.OK, R.string.push_on, null)
@@ -107,22 +158,29 @@ private fun PushRow(status: PushStatus, onClick: () -> Unit) {
     )
 }
 
-private fun LazyListScope.attention(state: VmonState) {
+private fun LazyListScope.attention(state: VmonState, onOpen: (Place) -> Unit) {
     val rows = buildList<@Composable () -> Unit> {
-        state.machines.filter { it.status in needsAttention }.forEach { add { MachineRow(it) } }
-        state.sites.filter { it.status in needsAttention }.forEach { add { SiteRow(it) } }
-        state.storages.filter { it.status in needsAttention }.forEach { add { StorageRow(it) } }
+        state.machines.filter { it.status in needsAttention }.forEach {
+            add { MachineRow(it, onClick = { onOpen(Place(Kind.MACHINE, it.id)) }) }
+        }
+        state.sites.filter { it.status in needsAttention }.forEach {
+            add { SiteRow(it, onClick = { onOpen(Place(Kind.SITE, it.id)) }) }
+        }
+        state.storages.filter { it.status in needsAttention }.forEach {
+            add { StorageRow(it, onClick = { onOpen(Place(Kind.STORAGE, it.id)) }) }
+        }
     }
     section(R.string.section_attention, rows) { row -> row() }
 }
 
 private data class Group(val title: Int, val tab: Tab, val statuses: List<Status>)
 
-private fun LazyListScope.summary(state: VmonState, onOpen: (Tab) -> Unit) {
+private fun LazyListScope.summary(state: VmonState, onTab: (Tab) -> Unit) {
     val groups = listOf(
         Group(R.string.tab_servers, Tab.SERVERS, state.machines.map { it.status }),
         Group(R.string.tab_sites, Tab.SITES, state.sites.map { it.status }),
         Group(R.string.section_storage, Tab.SERVERS, state.storages.map { it.status }),
+        Group(R.string.section_hosting, Tab.SERVERS, state.hosting?.services.orEmpty().map { it.status }),
     ).filter { it.statuses.isNotEmpty() }
     section(R.string.section_summary, groups) { group ->
         val ok = group.statuses.count { it == Status.OK }
@@ -138,7 +196,7 @@ private fun LazyListScope.summary(state: VmonState, onOpen: (Tab) -> Unit) {
                 else -> stringResource(R.string.summary_ok_off, ok, group.statuses.size, off)
             },
             label = R.string.open,
-            onClick = { onOpen(group.tab) },
+            onClick = { onTab(group.tab) },
         )
     }
 }
@@ -200,7 +258,7 @@ fun lastUpdate(receivedAt: Long?): String {
 }
 
 @Composable
-private fun Forget(onForget: () -> Unit) {
+fun Forget(onForget: () -> Unit) {
     var asking by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { asking = true }, modifier = Modifier.padding(top = 32.dp)) {
         Text(stringResource(R.string.forget), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -224,24 +282,44 @@ private fun Forget(onForget: () -> Unit) {
 }
 
 @Composable
-fun ServersTab(screen: Screen.Overview, insets: PaddingValues) {
+fun ServersTab(screen: Screen.Overview, insets: PaddingValues, onOpen: (Place) -> Unit) {
     val machines = screen.state?.machines.orEmpty()
     val storages = screen.state?.storages.orEmpty()
+    val hosting = screen.state?.hosting
+    val row: @Composable (Machine) -> Unit = { machine ->
+        MachineRow(machine, onClick = { onOpen(Place(Kind.MACHINE, machine.id)) })
+    }
     ListTab(R.string.tab_servers, screen, insets, empty = machines.isEmpty() && storages.isEmpty()) {
-        section(R.string.section_hosts, machines.filter { it.kind == "host" }) { MachineRow(it) }
-        section(R.string.section_vms, machines.filter { it.kind != "host" && it.kind != "container" }) {
-            MachineRow(it)
+        section(R.string.section_hosts, machines.filter { it.kind == "host" }, row)
+        section(R.string.section_vms, machines.filter { it.kind != "host" && it.kind != "container" }, row)
+        section(R.string.section_containers, machines.filter { it.kind == "container" }, row)
+        section(R.string.section_storage, storages) {
+            StorageRow(it, onClick = { onOpen(Place(Kind.STORAGE, it.id)) })
         }
-        section(R.string.section_containers, machines.filter { it.kind == "container" }) { MachineRow(it) }
-        section(R.string.section_storage, storages) { StorageRow(it) }
+        if (hosting != null) {
+            section(R.string.section_hosting, hosting.services) { ItemRow(it.status, it.name, null) }
+            item {
+                val accounts = pluralStringResource(R.plurals.hosting_accounts, hosting.accounts, hosting.accounts)
+                val suspended = stringResource(R.string.hosting_suspended, hosting.suspended)
+                Note("$accounts, $suspended", Modifier.padding(top = 12.dp))
+            }
+        }
     }
 }
 
 @Composable
-fun SitesTab(screen: Screen.Overview, insets: PaddingValues) {
+fun SitesTab(screen: Screen.Overview, insets: PaddingValues, onOpen: (Place) -> Unit) {
     val sites = screen.state?.sites.orEmpty()
     ListTab(R.string.tab_sites, screen, insets, empty = sites.isEmpty()) {
-        section(null, sites) { SiteRow(it) }
+        section(null, sites) { SiteRow(it, onClick = { onOpen(Place(Kind.SITE, it.id)) }) }
+        if (screen.link == Link.LIVE && screen.state?.features?.monitors == true) {
+            item {
+                OutlinedButton(
+                    onClick = { onOpen(Place(Kind.MONITORS)) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                ) { Text(stringResource(R.string.manage_monitors)) }
+            }
+        }
     }
 }
 

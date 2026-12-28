@@ -198,11 +198,15 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     const { machineId, action, challenge, signature } = body.data;
     const deed = `${action}\n${machineId}`;
     if (!devices.confirm({ deviceId: request.deviceId, challenge, deed, signature })) {
-      return reply.code(403).send({ error: 'not_confirmed' });
+      return reply
+        .code(403)
+        .send({ error: 'not_confirmed', message: 'The confirmation is too old. Try again.' });
     }
     const machine = monitor.current().machines.find((entry) => entry.id === machineId);
     if (!actions || !machine?.actions.includes(action)) {
-      return reply.code(403).send({ error: 'not_allowed' });
+      return reply
+        .code(403)
+        .send({ error: 'not_allowed', message: 'This is not possible for this machine now.' });
     }
     const entry = { itemId: machineId, name: machine.name, by: devices.nameOf(request.deviceId) };
     const task = await actions.run(action, machine, monitor.refOf(machineId));

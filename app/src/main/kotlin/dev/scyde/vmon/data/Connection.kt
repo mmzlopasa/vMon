@@ -98,6 +98,8 @@ class Connection(
                 return
             } catch (_: GatewayError.SessionEnded) {
                 lose(Link.CONNECTING)
+            } catch (_: GatewayError.Refused) {
+                lose(Link.OFFLINE)
             } catch (_: GatewayError.Blocked) {
                 lose(Link.BLOCKED)
             } catch (_: TimeoutCancellationException) {

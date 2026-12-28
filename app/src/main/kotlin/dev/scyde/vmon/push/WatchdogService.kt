@@ -11,6 +11,8 @@ import dev.scyde.vmon.data.FileStore
 import dev.scyde.vmon.data.Gateway
 import dev.scyde.vmon.data.GatewayError
 import dev.scyde.vmon.data.KeystoreDeviceKey
+import dev.scyde.vmon.model.VmonState
+import dev.scyde.vmon.widget.StatusWidget
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -47,14 +49,17 @@ class WatchdogService : JobService() {
     private suspend fun check() {
         val paired = FileStore(this).paired ?: return
         val notes = getSharedPreferences("watchdog", Context.MODE_PRIVATE)
+        val gateway = Gateway(KeystoreDeviceKey())
         val reached = try {
-            Gateway(KeystoreDeviceKey()).signIn(paired)
+            val token = gateway.signIn(paired)
+            updateWidget(gateway.ask(paired, token, "/api/v1/state"))
             true
         } catch (_: GatewayError.DeviceRefused) {
             true
         } catch (_: IOException) {
             false
         }
+        if (!reached) StatusWidget.refresh(this)
         val misses = if (reached) 0 else notes.getInt(MISSES, 0) + 1
         notes.edit().putInt(MISSES, misses).apply()
         val notifications = Notifications(this)
@@ -70,6 +75,13 @@ class WatchdogService : JobService() {
                 ),
             )
         }
+    }
+
+    private fun updateWidget(text: String) = try {
+        StatusWidget.remember(this, VmonState.parse(text), System.currentTimeMillis())
+    } catch (_: IllegalArgumentException) {
+        // A newer gateway than this app. It still answers, which is what counts here.
+        StatusWidget.refresh(this)
     }
 
     companion object {

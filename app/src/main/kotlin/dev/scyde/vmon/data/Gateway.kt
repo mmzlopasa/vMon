@@ -34,6 +34,9 @@ sealed class GatewayError(message: String) : IOException(message) {
 
     /** The session ended. Signing in again fixes it. */
     class SessionEnded : GatewayError("session ended")
+
+    /** The gateway understood and said no. [reason] is meant for the owner. */
+    class Refused(val reason: String?) : GatewayError("refused")
 }
 
 @Serializable
@@ -148,6 +151,27 @@ class Gateway(private val key: DeviceKey) :
         withContext(Dispatchers.IO) { post(paired.address, "/api/v1/push/test", "{}", token) }
     }
 
+    /** Any other question to the gateway. Without a [body] it only reads. */
+    suspend fun ask(paired: Paired, token: String, path: String, body: String? = null): String =
+        withContext(Dispatchers.IO) {
+            if (body != null) {
+                post(paired.address, path, body, token)
+            } else {
+                call(request(paired.address, path).header("Authorization", "Bearer $token").build())
+            }
+        }
+
+    /** Every action is signed on its own, so a stolen session cannot do anything. */
+    suspend fun act(paired: Paired, token: String, machineId: String, action: String) {
+        withContext(Dispatchers.IO) {
+            val answer = post(paired.address, "/api/v1/session/challenge", "{}")
+            val challenge = json.decodeFromString<ChallengeAnswer>(answer).challenge
+            val signature = key.sign("vmon-action-v1\n$challenge\n$action\n$machineId")
+            val body = ActionBody(machineId, action, challenge, signature)
+            post(paired.address, "/api/v1/actions", json.encodeToString(body), token)
+        }
+    }
+
     private fun request(address: Address, path: String): Request.Builder {
         val builder = Request.Builder().url(address.url + path)
         if (address.accessId != null && address.accessSecret != null) {
@@ -171,16 +195,17 @@ class Gateway(private val key: DeviceKey) :
         }
         if (code == 200 && text.startsWith("{")) return text
         // Only the gateway itself can say that a phone or a code is refused.
-        val reason = try {
-            json.decodeFromString<ErrorAnswer>(text).error
+        val answer = try {
+            json.decodeFromString<ErrorAnswer>(text)
         } catch (_: IllegalArgumentException) {
             null
         }
-        throw when (reason) {
+        throw when (answer?.error) {
             "device_refused" -> GatewayError.DeviceRefused()
             "pairing_failed" -> GatewayError.CodeRefused()
             "sign_in_failed", "unauthorized" -> GatewayError.SessionEnded()
-            else -> GatewayError.Blocked(code)
+            null -> GatewayError.Blocked(code)
+            else -> GatewayError.Refused(answer.message)
         }
     }
 
@@ -206,7 +231,15 @@ class Gateway(private val key: DeviceKey) :
     private data class PushBody(val token: String, val key: String)
 
     @Serializable
-    private data class ErrorAnswer(val error: String)
+    private data class ActionBody(
+        val machineId: String,
+        val action: String,
+        val challenge: String,
+        val signature: String,
+    )
+
+    @Serializable
+    private data class ErrorAnswer(val error: String, val message: String? = null)
 
     private companion object {
         const val NORMAL = 1000
