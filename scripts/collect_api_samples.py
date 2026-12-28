@@ -113,12 +113,29 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def refusal(status, headers, body):
+    """Says who refused a request, using only fixed words and Cloudflare's own code."""
+    code = re.search(r"error code: (\d{3,4})", body)
+    if code:
+        return f"Cloudflare error {code.group(1)}"
+    if "cloudflareaccess" in body or "Cloudflare Access" in body:
+        return "Cloudflare Access"
+    if headers.get("CF-RAY") and "html" in (headers.get("Content-Type") or ""):
+        return "a page from Cloudflare"
+    return {401: "the token was not accepted", 403: "the token has no permission"}.get(status, "")
+
+
 def get(url, headers):
+    # Cloudflare blocks the default name of Python as a suspicious browser.
+    headers = {"User-Agent": "vmon-samples/1", **headers}
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
     try:
         with opener.open(urllib.request.Request(url, headers=headers), timeout=20) as reply:
             return reply.status, reply.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
+        reason = refusal(error.code, error.headers, error.read(20_000).decode("utf-8", "replace"))
+        if reason:
+            print(f"  refused: {reason}")
         return error.code, ""
     except (urllib.error.URLError, TimeoutError, OSError):
         return 0, ""
