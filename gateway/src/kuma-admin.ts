@@ -134,21 +134,31 @@ export class KumaAdmin {
       forceNew: true,
     });
     try {
-      await new Promise<void>((resolve, reject) => {
-        socket.once('connect', resolve);
-        socket.once('connect_error', () => {
-          reject(new SourceError('Could not connect to Uptime Kuma'));
-        });
-      });
       const list = new Promise<unknown>((resolve, reject) => {
         socket.once('monitorList', resolve);
         setTimeout(() => {
           reject(new SourceError('Uptime Kuma did not send its monitors'));
-        }, TIMEOUT).unref();
+        }, 2 * TIMEOUT).unref();
       });
       list.catch(() => undefined);
+      const mustSignIn = await new Promise<boolean>((resolve, reject) => {
+        // Being connected is not enough. Uptime Kuma ignores whatever comes before
+        // it has said this.
+        socket.once('loginRequired', () => {
+          resolve(true);
+        });
+        socket.once('autoLogin', () => {
+          resolve(false);
+        });
+        socket.once('connect_error', () => {
+          reject(new SourceError('Could not connect to Uptime Kuma'));
+        });
+        setTimeout(() => {
+          reject(new SourceError('Uptime Kuma did not answer in time'));
+        }, TIMEOUT).unref();
+      });
       const { user, password } = this.#options;
-      await call(socket, 'login', { username: user, password, token: '' });
+      if (mustSignIn) await call(socket, 'login', { username: user, password, token: '' });
       const parsed = z.record(z.string(), Raw).safeParse(await list);
       if (!parsed.success) {
         throw new SourceError('Uptime Kuma answered in an unexpected format');

@@ -260,7 +260,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
   // Our own sentences may be shown. Everything else could hold an address.
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof SourceError) {
-      return reply.code(502).send({ error: 'upstream', message: error.message });
+      return reply.code(424).send({ error: 'upstream', message: error.message });
     }
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     if (status >= 500) request.log.error(error);

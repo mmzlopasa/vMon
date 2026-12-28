@@ -9,6 +9,7 @@ const account = { url, user: 'owner', password: 'Throwaway-password-1' };
 describe.skipIf(!url)('a real Uptime Kuma', { timeout: 60_000 }, () => {
   beforeAll(async () => {
     const socket = io(url, { transports: ['websocket'] });
+    await new Promise<void>((resolve) => socket.once('loginRequired', resolve));
     const reply = await socket.timeout(30_000).emitWithAck('setup', account.user, account.password);
     socket.disconnect();
     expect(reply).toMatchObject({ ok: true });
