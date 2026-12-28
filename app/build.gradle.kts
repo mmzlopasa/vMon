@@ -19,7 +19,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = env("VMON_VERSION_CODE")?.toInt() ?: 1
-        versionName = "0.3.0"
+        versionName = "0.4.0"
     }
 
     signingConfigs {
@@ -95,6 +95,7 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.code.scanner)
+    implementation(libs.firebase.messaging)
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)

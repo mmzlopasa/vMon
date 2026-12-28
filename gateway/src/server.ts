@@ -5,6 +5,7 @@ import type { Devices } from './devices.js';
 import type { History } from './history.js';
 import { HistoryPage, State } from './model.js';
 import type { Monitor } from './monitor.js';
+import type { Push } from './push.js';
 
 const MAX_UNSENT_BYTES = 1_000_000;
 /** An unchanged state is repeated this often, as proof that the line is alive. */
@@ -27,6 +28,12 @@ const SignInBody = z.object({
   signature: Signature,
 });
 
+const PushBody = z.object({
+  token: z.string().min(1).max(1000),
+  /** 32 bytes in base64. */
+  key: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
+});
+
 declare module 'fastify' {
   interface FastifyContextConfig {
     /** Reachable without a paired device. Everything else is closed. */
@@ -41,12 +48,13 @@ export interface ServerOptions {
   monitor: Monitor;
   history: History;
   devices: Devices;
+  push: Push;
   version: string;
   logLevel?: string;
 }
 
 export function buildServer(options: ServerOptions): FastifyInstance {
-  const { monitor, history, devices, version, logLevel } = options;
+  const { monitor, history, devices, push, version, logLevel } = options;
   const app = Fastify({
     bodyLimit: 4096,
     logger:
@@ -100,6 +108,28 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     const events = rows.slice(0, limit);
     const nextBefore = rows.length > limit ? (events.at(-1)?.id ?? null) : null;
     return HistoryPage.parse({ events, nextBefore });
+  });
+
+  app.get('/api/v1/push', () => ({ firebase: push.app }));
+  app.post('/api/v1/push', (request, reply) => {
+    const body = PushBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'Invalid push registration' });
+    devices.setPush(request.deviceId, body.data.token, body.data.key);
+    return { registered: true };
+  });
+  app.post('/api/v1/push/test', (request) => {
+    push.send(
+      {
+        key: 'test',
+        level: 'critical',
+        title: 'Test notification',
+        body: 'Notifications from your gateway reach this phone.',
+        since: new Date().toISOString(),
+        silent: false,
+      },
+      request.deviceId,
+    );
+    return { sent: true };
   });
 
   // Sends the whole state whenever it changes, and at least every few seconds. A

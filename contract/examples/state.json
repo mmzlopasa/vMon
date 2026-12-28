@@ -97,7 +97,8 @@
       "title": "demo-database is running out of disk space",
       "detail": "91% used, threshold 90%",
       "startedAt": "2026-01-01T11:18:00.000Z",
-      "acknowledged": false
+      "acknowledged": false,
+      "category": "resource"
     }
   ]
 }

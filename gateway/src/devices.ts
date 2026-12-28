@@ -38,6 +38,9 @@ export class Devices {
       CREATE TABLE IF NOT EXISTS pairing_codes (
         hash TEXT PRIMARY KEY, expires INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS push_targets (
+        deviceId TEXT PRIMARY KEY, token TEXT NOT NULL, key TEXT NOT NULL
+      ) STRICT;
     `);
   }
 
@@ -122,6 +125,33 @@ export class Devices {
       this.#db.prepare('SELECT 1 FROM devices WHERE id = ? AND revokedAt IS NULL').get(deviceId) !==
       undefined
     );
+  }
+
+  /** Where to send notifications for this phone, and the key to encrypt them with. */
+  setPush(deviceId: string, token: string, key: string): void {
+    this.#db
+      .prepare(
+        `INSERT INTO push_targets (deviceId, token, key) VALUES (?, ?, ?)
+         ON CONFLICT DO UPDATE SET token = excluded.token, key = excluded.key`,
+      )
+      .run(deviceId, token, key);
+  }
+
+  /** Only when the phone has not sent a newer token in the meantime. */
+  removePush(deviceId: string, token: string): void {
+    this.#db
+      .prepare('DELETE FROM push_targets WHERE deviceId = ? AND token = ?')
+      .run(deviceId, token);
+  }
+
+  /** Never includes a revoked phone. */
+  pushTargets(): { deviceId: string; token: string; key: string }[] {
+    return this.#db
+      .prepare(
+        `SELECT deviceId, token, key FROM push_targets
+         JOIN devices ON devices.id = deviceId WHERE revokedAt IS NULL`,
+      )
+      .all() as unknown as { deviceId: string; token: string; key: string }[];
   }
 
   list(): Device[] {

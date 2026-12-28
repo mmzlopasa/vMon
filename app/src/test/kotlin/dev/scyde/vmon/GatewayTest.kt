@@ -10,12 +10,14 @@ import dev.scyde.vmon.data.Link
 import dev.scyde.vmon.data.PairProblem
 import dev.scyde.vmon.data.Paired
 import dev.scyde.vmon.data.Pairing
+import dev.scyde.vmon.data.PushSetup
 import dev.scyde.vmon.data.Received
 import dev.scyde.vmon.data.Saved
 import dev.scyde.vmon.data.Screen
 import dev.scyde.vmon.data.Store
 import dev.scyde.vmon.model.Status
 import dev.scyde.vmon.model.VmonState
+import dev.scyde.vmon.push.PushMessage
 import java.io.File
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +26,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.WebSocket
@@ -44,6 +50,7 @@ private object FakeKey : DeviceKey {
 }
 
 private class MemoryStore(override var paired: Paired?) : Store {
+    override var pushSetup: PushSetup? = null
     var text: String? = null
     override fun loadState() = text?.let { Saved(VmonState.parse(it), 5) }
     override fun saveState(text: String, receivedAt: Long) {
@@ -106,6 +113,32 @@ class GatewayTest {
         assertThrows(GatewayError.Blocked::class.java) { runBlocking { gateway.signIn(paired) } }
         server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/login").build())
         assertThrows(GatewayError.Blocked::class.java) { runBlocking { gateway.signIn(paired) } }
+    }
+
+    @Test
+    fun registersForNotifications() = runBlocking {
+        answer(200, """{"firebase":{"projectId":"p","senderId":"1","appId":"a","apiKey":"k"}}""")
+        answer(200, """{"registered":true}""")
+        answer(200, """{"firebase":null}""")
+        assertEquals("p", gateway.firebase(paired, "t0ken")?.projectId)
+        gateway.registerPush(paired, "t0ken", "fcm", "key")
+        assertNull(gateway.firebase(paired, "t0ken"))
+        server.takeRequest()
+        val request = server.takeRequest()
+        assertEquals("Bearer t0ken", request.headers["Authorization"])
+        assertEquals("""{"token":"fcm","key":"key"}""", request.body!!.utf8())
+    }
+
+    @Test
+    fun readsOnlyMessagesFromTheOwnGateway() {
+        val file = File(File(System.getProperty("vmon.contract")!!).parentFile, "push.json")
+        val shared = Json.parseToJsonElement(file.readText()).jsonObject
+        val key = shared["key"]!!.jsonPrimitive.content
+        val data = shared["d"]!!.jsonPrimitive.content
+        assertEquals(Json.decodeFromJsonElement<PushMessage>(shared["message"]!!), PushMessage.decrypt(data, key))
+        assertNull(PushMessage.decrypt(data, "A".repeat(43) + "="))
+        assertNull(PushMessage.decrypt("nonsense", key))
+        assertNull(PushMessage.decrypt("", key))
     }
 
     @Test

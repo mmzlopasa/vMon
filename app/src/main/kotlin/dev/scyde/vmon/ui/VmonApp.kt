@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import dev.scyde.vmon.R
 import dev.scyde.vmon.data.PairProblem
 import dev.scyde.vmon.data.Screen
+import dev.scyde.vmon.push.PushStatus
 
 enum class Tab(@param:StringRes val title: Int, @param:DrawableRes val icon: Int) {
     HOME(R.string.tab_home, R.drawable.ic_home),
@@ -44,8 +45,10 @@ enum class Tab(@param:StringRes val title: Int, @param:DrawableRes val icon: Int
 @Composable
 fun VmonApp(
     screen: Screen,
+    push: PushStatus = PushStatus.CHECKING,
     onScan: () -> Unit = {},
     onPairText: (String) -> Unit = {},
+    onPush: () -> Unit = {},
     onForget: () -> Unit = {},
     firstTab: Tab = Tab.HOME,
 ) {
@@ -70,7 +73,7 @@ fun VmonApp(
                 },
             ) { insets ->
                 when (tab) {
-                    Tab.HOME -> HomeTab(screen, insets, onOpen = { tab = it }, onForget = onForget)
+                    Tab.HOME -> HomeTab(screen, push, insets, onOpen = { tab = it }, onPush = onPush, onForget = onForget)
                     Tab.SERVERS -> ServersTab(screen, insets)
                     Tab.SITES -> SitesTab(screen, insets)
                 }

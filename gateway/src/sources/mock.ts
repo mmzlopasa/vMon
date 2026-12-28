@@ -38,6 +38,7 @@ export function mockSource(now: () => Date = () => new Date()): Source {
             detail: '91% used, threshold 90%',
             startedAt,
             acknowledged: false,
+            category: 'resource',
           },
         ],
       });

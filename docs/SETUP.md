@@ -50,3 +50,21 @@ sudo docker compose exec vmon-gateway node dist/pair.js
 ```
 
 Scan the code in vMon. List phones with `node dist/manage-devices.js`, remove one with `node dist/manage-devices.js revoke <id>`.
+
+## 5. Live CPU and running state
+
+Optional. On the Proxmox server make a token with read only rights (role `PVEAuditor`) and add to `vmon.env`:
+
+```
+VMON_PROXMOX_URL=http://pve-proxy:8006
+VMON_PROXMOX_TOKEN=user@realm!name=secret
+```
+
+## 6. Notifications
+
+1. In the [Firebase console](https://console.firebase.google.com) create a project. The free Spark plan is enough, Analytics is not needed.
+2. Add an Android app with the package name `dev.scyde.vmon` and download `google-services.json`. Skip the remaining steps of that wizard.
+3. Project settings, Service accounts, Generate new private key. Save the file as `service-account.json`. It is a secret.
+4. Put both files into a folder `firebase` next to `docker-compose.yml`. The gateway runs as user 1000, which has to be able to read them.
+5. Add `VMON_FIREBASE_DIR=/firebase` to `vmon.env`, and to the `volumes` of `vmon-gateway` the line `- ./firebase:/firebase:ro`.
+6. Restart the gateway, open the app and choose *Send test*.

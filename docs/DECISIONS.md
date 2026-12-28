@@ -51,3 +51,17 @@
 **The gateway reads every 2 seconds while a phone is watching, otherwise every 15.** Each source has its own timer, so a slow one does not hold back the others.
 
 **The app says how old the numbers are.** The age counts from when Pulse last heard from the server, not from when the phone received them. Pulse reads Proxmox every 10 seconds at best, and Uptime Kuma at the interval set for each monitor.
+
+**CPU and running state come from Proxmox itself, every 2 seconds while a phone is watching.** Pulse stays the judge of health. Memory and disks of virtual machines also stay with Pulse, because Proxmox counts the guest's file cache as used memory and does not see inside its disks.
+
+**One outage is one notification.** Everything that stops answering joins the same outage. It rings when it begins, when something new falls later, after an hour, then every six hours, and when all of it has been back for two minutes. A line that flaps stays one outage. Silence is never taken for recovery.
+
+**Alerts about a server that is out of reach wait** until it answers again. Pulse's own connection alerts are not announced, because the outage already says it.
+
+**Notifications are encrypted for each phone.** Firebase carries them, but the key is made on the phone and known only to the gateway. The Firebase values reach the app through the gateway, so neither the public repository nor the APK holds any project.
+
+**Messages wait in the database until Google takes them.** A newer one with the same key replaces the older one.
+
+**The phone watches the gateway.** Every 15 minutes it signs in, and after two misses it says so. A gateway that is down cannot do that itself.
+
+**Pulse and Uptime Kuma keep their Telegram messages** until notifications have proven themselves.

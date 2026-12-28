@@ -1,0 +1,12 @@
+{
+  "key": "ZGVtby1rZXktZGVtby1rZXktZGVtby1rZXktZGVtbyE=",
+  "d": "WIOoDWW3/qGRAVaj9hBAXIUqZc8mxncYswz374KnYT0C3XLcbAv9ATbpEbf1hv6GtUO6lsypXd0Rf0SJo18X8aRL4KpxiPocdP7hcMF9NmlZRDnJ1aRGxw6O7vq0Z0/5hrLMFSA9Yj1BxE54b0+ccf3XoKPzOwLSl0Z/0CDFG+vJPZ+L8UkPZ565MCy/Gn+NTUP3XDQVEgYvblRAIDWsP2t0rwvCooE=",
+  "message": {
+    "key": "outage",
+    "level": "critical",
+    "title": "Demo shop is down",
+    "body": "Čeka se odgovor",
+    "since": "2026-01-01T12:00:00.000Z",
+    "silent": false
+  }
+}

@@ -4,16 +4,15 @@
 | --- | --- |
 | 0. Foundation | Done |
 | 1. Gateway | Done, confirmed with one [check](CHECK.md) against the real sources |
-| 2. Pairing and overview | Code done when its pull request is merged. Still to confirm on a real phone, see [SETUP.md](SETUP.md) |
-| 3. Notifications | Next |
+| 2. Pairing and overview | Done, confirmed on a real phone |
+| 3. Notifications | Code done when its pull request is merged. Still to confirm on a real phone. Missing: acknowledging an alert from the phone |
 | 4 to 8 | Not started |
 
 ## Waiting for the owner
 
-- Phase 2: the signing key, the Cloudflare address and the first pairing, all in [SETUP.md](SETUP.md).
-- Before phase 3: a Firebase project.
+- The Proxmox token in `vmon.env` and the Firebase project, sections 5 and 6 of [SETUP.md](SETUP.md).
 
 ## Not tested yet
 
-- Pairing, the fingerprint lock and the QR scanner on a real phone.
-- The gateway behind the real Cloudflare Access.
+- Live readings against the real Proxmox. Tests use invented data in the collected format.
+- A notification through the real Firebase, and one on a phone that has been idle for 30 minutes.

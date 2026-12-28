@@ -11,6 +11,8 @@ data class Saved(val state: VmonState, val receivedAt: Long)
 interface Store {
     var paired: Paired?
 
+    var pushSetup: PushSetup?
+
     fun loadState(): Saved?
 
     fun saveState(text: String, receivedAt: Long)
@@ -23,11 +25,18 @@ interface Store {
 class FileStore(context: Context) : Store {
     private val pairedFile = File(context.noBackupFilesDir, "paired.json")
     private val stateFile = File(context.noBackupFilesDir, "state.json")
+    private val pushFile = File(context.noBackupFilesDir, "push.json")
 
     override var paired: Paired?
         get() = read(pairedFile)?.let { text -> decode { Json.decodeFromString<Paired>(text) } }
         set(value) {
             if (value == null) pairedFile.delete() else write(pairedFile, Json.encodeToString(value))
+        }
+
+    override var pushSetup: PushSetup?
+        get() = read(pushFile)?.let { text -> decode { Json.decodeFromString<PushSetup>(text) } }
+        set(value) {
+            if (value == null) pushFile.delete() else write(pushFile, Json.encodeToString(value))
         }
 
     override fun loadState(): Saved? =
@@ -41,6 +50,7 @@ class FileStore(context: Context) : Store {
     override fun clear() {
         pairedFile.delete()
         stateFile.delete()
+        pushFile.delete()
     }
 
     private fun read(file: File): String? = try {

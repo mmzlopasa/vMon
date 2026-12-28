@@ -32,6 +32,7 @@ const alert = (severity: 'info' | 'warning' | 'critical', acknowledged: boolean)
           detail: null,
           startedAt: now().toISOString(),
           acknowledged,
+          category: 'resource' as const,
         },
       ],
     }),
