@@ -11,7 +11,11 @@ export async function getText(
 ): Promise<string> {
   let response: Response;
   try {
-    response = await fetch(url, { headers, signal, redirect: 'manual' });
+    response = await fetch(url, {
+      headers: { 'user-agent': 'vmon-gateway', ...headers },
+      signal,
+      redirect: 'manual',
+    });
   } catch {
     throw new SourceError('Could not connect');
   }

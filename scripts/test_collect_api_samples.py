@@ -3,7 +3,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from collect_api_samples import metrics_shape, proxmox_samples, shape
+from collect_api_samples import metrics_shape, proxmox_samples, refusal, shape
 
 
 class ShapeTest(unittest.TestCase):
@@ -31,6 +31,12 @@ class ShapeTest(unittest.TestCase):
             ["# TYPE monitor_status gauge", "monitor_status{monitor_name,monitor_url}"],
         )
 
+    def test_names_who_refused_without_quoting_the_answer(self):
+        self.assertEqual(refusal(403, {}, "error code: 1010"), "Cloudflare error 1010")
+        page = {"CF-RAY": "x", "Content-Type": "text/html"}
+        self.assertEqual(refusal(403, page, "<title>secret-host</title>"), "a page from Cloudflare")
+        self.assertEqual(refusal(401, {}, ""), "the token was not accepted")
+
     def test_proxmox_hides_names_and_notices_changes(self):
         reads = []
 
@@ -41,6 +47,7 @@ class ShapeTest(unittest.TestCase):
                 if self.path.endswith("/qemu"):
                     row["cpu"] += len(reads)
                 known = self.headers["Authorization"] == "PVEAPIToken=a@pve!b=c"
+                known = known and "Python" not in self.headers["User-Agent"]
                 self.send_response(200 if known else 401)
                 self.end_headers()
                 self.wfile.write(json.dumps({"data": [row]}).encode())
