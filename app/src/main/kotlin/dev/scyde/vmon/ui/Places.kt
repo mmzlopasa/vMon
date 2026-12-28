@@ -59,7 +59,7 @@ fun PlacePage(
         Kind.MONITORS -> MonitorsPage(owner, insets, onOpen, onBack)
         Kind.MONITOR -> MonitorPage(place.id, owner, insets, onBack)
         Kind.MACHINE -> state?.machines?.find { it.id == place.id }?.let {
-            MachinePage(it, state.features.charts, live, owner, insets, onBack)
+            MachinePage(it, screen, owner, insets, onBack)
         } ?: GonePage(insets, onBack)
         Kind.STORAGE -> state?.storages?.find { it.id == place.id }?.let {
             StoragePage(it, insets, onBack)
@@ -143,12 +143,13 @@ private val machineActions = listOf(
 @Composable
 private fun MachinePage(
     machine: Machine,
-    charts: Boolean,
-    live: Boolean,
+    screen: Screen.Overview,
     owner: OwnerApi,
     insets: PaddingValues,
     onBack: () -> Unit,
 ) {
+    val live = screen.link == Link.LIVE
+    val charts = live && screen.state?.features?.charts == true
     var range by rememberSaveable { mutableStateOf(ChartRange.DAY) }
     var chart by remember(machine.id) { mutableStateOf<Chart?>(null) }
     var problem by remember(machine.id) { mutableStateOf<GatewayError?>(null) }
@@ -156,8 +157,8 @@ private fun MachinePage(
     var requested by remember(machine.id) { mutableStateOf<Int?>(null) }
     val errand = rememberErrand()
 
-    LaunchedEffect(machine.id, range, live) {
-        while (live && charts) {
+    LaunchedEffect(machine.id, range, charts) {
+        while (charts) {
             problem = problemOf { chart = owner.chart(machine.id, range) }
             delay(CHART_REFRESH_MS)
         }
@@ -180,6 +181,7 @@ private fun MachinePage(
 
     Page(insets) {
         item { PlaceTitle(machine.name, onBack) }
+        if (!live) item { Note(lastUpdate(screen.receivedAt), Modifier.padding(top = 12.dp)) }
         facts(null, now)
         if (charts) {
             item {

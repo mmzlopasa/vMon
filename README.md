@@ -2,7 +2,7 @@
 
 Android app that keeps an eye on a homelab: servers, sites, storage, backups and alerts in one place. Made by SCYDE.
 
-**Status:** phase 2. The app pairs with your own gateway and shows live status. Notifications come next.
+**Status:** 1.0. Live status, charts, history, notifications, monitor management, machine actions, hosting overview and a widget.
 
 | Folder | What it holds |
 | --- | --- |
@@ -12,7 +12,7 @@ Android app that keeps an eye on a homelab: servers, sites, storage, backups and
 | `scripts/` | Records the shape of the upstream APIs, makes the signing key |
 | `docs/` | Plan, status, decisions and [setup](docs/SETUP.md) |
 
-Demo APKs are on the [Releases](https://github.com/mmzlopasa/vMon/releases) page.
+APKs, the real one and a demo, are on the [Releases](https://github.com/mmzlopasa/vMon/releases) page.
 
 Run the gateway locally:
 
