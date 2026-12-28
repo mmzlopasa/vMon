@@ -97,6 +97,11 @@ dependencies {
     implementation(libs.code.scanner)
     implementation(libs.firebase.messaging)
 
+    constraints {
+        // Google's libraries bring one that is too old for permission requests.
+        implementation(libs.fragment)
+    }
+
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
