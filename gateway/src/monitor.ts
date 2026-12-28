@@ -19,6 +19,8 @@ export interface MonitorOptions {
   liveIntervalMs?: number;
   timeoutMs?: number;
   now?: () => Date;
+  /** Called after every reading, also when no phone is watching. */
+  onState?: (state: State) => void;
   onError?: (error: unknown) => void;
 }
 
@@ -40,6 +42,7 @@ export class Monitor {
       liveIntervalMs: options.intervalMs,
       timeoutMs: SOURCE_TIMEOUT_MS,
       now: () => new Date(),
+      onState: () => undefined,
       onError: () => undefined,
       ...options,
     };
@@ -89,7 +92,7 @@ export class Monitor {
   }
 
   #accept(readings: readonly Reading[]): void {
-    const { sources, history, now, onError } = this.#options;
+    const { sources, history, now, onState, onError } = this.#options;
     for (const reading of readings) {
       this.#readings.set(reading.source.id, reading);
       if (reading.snapshot) this.#lastKnown.set(reading.source.id, reading.snapshot);
@@ -104,6 +107,11 @@ export class Monitor {
       onError(error);
     }
     const state = this.current();
+    try {
+      onState(state);
+    } catch (error) {
+      onError(error);
+    }
     for (const listener of this.#listeners) listener(state);
   }
 

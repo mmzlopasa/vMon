@@ -17,6 +17,7 @@ import dev.scyde.vmon.data.PairProblem
 import dev.scyde.vmon.data.Screen
 import dev.scyde.vmon.model.Status
 import dev.scyde.vmon.model.VmonState
+import dev.scyde.vmon.push.PushStatus
 import dev.scyde.vmon.ui.LockScreen
 import dev.scyde.vmon.ui.Tab
 import dev.scyde.vmon.ui.VmonApp
@@ -44,7 +45,7 @@ class ScreensTest {
     fun demoIsLabelled() = show(live, "home-dark") {
         compose.onNodeWithText("Demo data", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Needs a look").assertIsDisplayed()
-        compose.onNodeWithText("Live, measured", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Live, CPU measured", substring = true).assertIsDisplayed()
         compose.onNodeWithText("3 of 5 OK, 1 off").assertIsDisplayed()
     }
 
@@ -66,6 +67,19 @@ class ScreensTest {
         compose.onNodeWithText("30 acknowledged alerts").performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Known problem 1"))
         compose.onNodeWithText("Known problem 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun notificationsCanBeTested() {
+        val quiet = live.copy(state = example.copy(demo = false, alerts = emptyList()))
+        var pressed = 0
+        compose.setContent {
+            VmonTheme(dark = true) { VmonApp(quiet, push = PushStatus.ON, onPush = { pressed++ }) }
+        }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Send test"))
+        capture("home-notifications")
+        compose.onNodeWithText("Send test").performClick()
+        assertEquals(1, pressed)
     }
 
     @Test

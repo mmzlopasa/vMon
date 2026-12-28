@@ -1,5 +1,15 @@
 import type { Alert, Machine, Site, Storage } from '../model.js';
 
+/** What a server says about a machine right now. */
+export interface LiveReading {
+  running: boolean;
+  cpuPercent: number | null;
+  /** Null when another source knows better. */
+  memoryPercent: number | null;
+  diskPercent: number | null;
+  uptimeSeconds: number | null;
+}
+
 export interface Snapshot {
   machines: Machine[];
   sites: Site[];
@@ -9,6 +19,10 @@ export interface Snapshot {
   problem?: string;
   /** When the source itself measured this. */
   measuredAt?: Date;
+  /** Machine id to the reference that `live` of another source uses for it. */
+  refs?: ReadonlyMap<string, string>;
+  /** Fresh readings by reference. They replace the slower numbers of other sources. */
+  live?: ReadonlyMap<string, LiveReading>;
 }
 
 export const emptySnapshot = (): Snapshot => ({

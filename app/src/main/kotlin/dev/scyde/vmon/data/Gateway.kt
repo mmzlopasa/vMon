@@ -48,10 +48,29 @@ interface GatewayApi {
     fun stream(paired: Paired, token: String): Flow<Received>
 }
 
+/** The public values that Firebase needs to reach this app. */
+@Serializable
+data class FirebaseValues(val projectId: String, val senderId: String, val appId: String, val apiKey: String)
+
+/** [key] decrypts notifications. It is made on this phone and known only to the gateway. */
+@Serializable
+data class PushSetup(val firebase: FirebaseValues, val key: String)
+
+interface PushApi {
+    /** Null when the gateway has no Firebase files. */
+    suspend fun firebase(paired: Paired, token: String): FirebaseValues?
+
+    suspend fun registerPush(paired: Paired, token: String, fcmToken: String, key: String)
+
+    suspend fun testPush(paired: Paired, token: String)
+}
+
 /** [text] is kept, so the last state can be shown without a connection. */
 data class Received(val state: VmonState, val text: String)
 
-class Gateway(private val key: DeviceKey) : GatewayApi {
+class Gateway(private val key: DeviceKey) :
+    GatewayApi,
+    PushApi {
     private val json = Json { ignoreUnknownKeys = true }
 
     // A redirect would mean a sign-in page, and must never carry the token along.
@@ -114,6 +133,21 @@ class Gateway(private val key: DeviceKey) : GatewayApi {
         awaitClose { socket.cancel() }
     }
 
+    override suspend fun firebase(paired: Paired, token: String): FirebaseValues? = withContext(Dispatchers.IO) {
+        val request = request(paired.address, "/api/v1/push").header("Authorization", "Bearer $token").build()
+        json.decodeFromString<PushAnswer>(call(request)).firebase
+    }
+
+    override suspend fun registerPush(paired: Paired, token: String, fcmToken: String, key: String) {
+        withContext(Dispatchers.IO) {
+            post(paired.address, "/api/v1/push", json.encodeToString(PushBody(fcmToken, key)), token)
+        }
+    }
+
+    override suspend fun testPush(paired: Paired, token: String) {
+        withContext(Dispatchers.IO) { post(paired.address, "/api/v1/push/test", "{}", token) }
+    }
+
     private fun request(address: Address, path: String): Request.Builder {
         val builder = Request.Builder().url(address.url + path)
         if (address.accessId != null && address.accessSecret != null) {
@@ -123,8 +157,13 @@ class Gateway(private val key: DeviceKey) : GatewayApi {
         return builder
     }
 
-    private fun post(address: Address, path: String, body: String): String {
-        val request = request(address, path).post(body.toRequestBody("application/json".toMediaType())).build()
+    private fun post(address: Address, path: String, body: String, token: String? = null): String {
+        val builder = request(address, path).post(body.toRequestBody("application/json".toMediaType()))
+        if (token != null) builder.header("Authorization", "Bearer $token")
+        return call(builder.build())
+    }
+
+    private fun call(request: Request): String {
         val (code, text) = try {
             client.newCall(request).execute().use { it.code to it.body.string() }
         } catch (_: IOException) {
@@ -140,7 +179,7 @@ class Gateway(private val key: DeviceKey) : GatewayApi {
         throw when (reason) {
             "device_refused" -> GatewayError.DeviceRefused()
             "pairing_failed" -> GatewayError.CodeRefused()
-            "sign_in_failed" -> GatewayError.SessionEnded()
+            "sign_in_failed", "unauthorized" -> GatewayError.SessionEnded()
             else -> GatewayError.Blocked(code)
         }
     }
@@ -159,6 +198,12 @@ class Gateway(private val key: DeviceKey) : GatewayApi {
 
     @Serializable
     private data class SessionAnswer(val token: String)
+
+    @Serializable
+    private data class PushAnswer(val firebase: FirebaseValues?)
+
+    @Serializable
+    private data class PushBody(val token: String, val key: String)
 
     @Serializable
     private data class ErrorAnswer(val error: String)

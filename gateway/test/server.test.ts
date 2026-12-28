@@ -8,6 +8,7 @@ import { History } from '../src/history.js';
 import { State } from '../src/model.js';
 import { Monitor } from '../src/monitor.js';
 import { pairingText } from '../src/pairing.js';
+import { Push, type Firebase } from '../src/push.js';
 import { buildServer } from '../src/server.js';
 import { mockSource } from '../src/sources/mock.js';
 import type { Source } from '../src/sources/source.js';
@@ -25,11 +26,18 @@ const phone = () => {
 };
 type Phone = ReturnType<typeof phone>;
 
-const build = (sources: Source[]) => {
+const build = (sources: Source[], firebase: Firebase | null = null) => {
   let time = Date.now();
   const devices = new Devices(':memory:', () => new Date(time));
   const monitor = new Monitor({ sources, history, intervalMs: 15_000 });
-  const server = buildServer({ monitor, history, devices, version: 'test' });
+  const push = new Push({
+    dbPath: ':memory:',
+    devices,
+    firebase,
+    fetch: () => Promise.reject(new Error('offline')),
+  });
+  const server = buildServer({ monitor, history, devices, push, version: 'test' });
+  server.addHook('onClose', () => push.close());
   app = server;
 
   const pair = (key: Phone, code = devices.createCode(), signature?: string) =>
@@ -199,6 +207,36 @@ describe('access', () => {
   });
 });
 
+describe('push registration', () => {
+  const firebase: Firebase = {
+    app: { projectId: 'p', senderId: '1', appId: 'a', apiKey: 'k' },
+    account: { project_id: 'p', client_email: 'e', private_key: 'secret-key' },
+  };
+  const body = { token: 'fcm-token', key: Buffer.alloc(32, 1).toString('base64') };
+
+  it('gives a paired phone the public Firebase values only', async () => {
+    const { app, connect, devices } = build([mockSource()], firebase);
+    expect((await app.inject('/api/v1/push')).statusCode).toBe(401);
+    const { deviceId, headers, get } = await connect();
+    const answer = await get('/api/v1/push');
+    expect(answer.json()).toEqual({ firebase: firebase.app });
+    expect(answer.body).not.toContain('secret-key');
+
+    const post = (payload: object) =>
+      app.inject({ method: 'POST', url: '/api/v1/push', headers, payload });
+    expect((await post({ ...body, key: 'short' })).statusCode).toBe(400);
+    expect((await post(body)).json()).toEqual({ registered: true });
+    expect(devices.pushTargets()).toEqual([{ deviceId, ...body }]);
+    devices.revoke(deviceId);
+    expect(devices.pushTargets()).toEqual([]);
+  });
+
+  it('says so when notifications are not set up', async () => {
+    const { connect } = build([mockSource()]);
+    expect((await (await connect()).get('/api/v1/push')).json()).toEqual({ firebase: null });
+  });
+});
+
 describe('pairing text', () => {
   it('holds the address, the code and the access token', () => {
     const text = pairingText(
@@ -266,6 +304,18 @@ describe('config', () => {
       port: 8080,
       live: null,
     });
+  });
+
+  it('takes Proxmox only with a complete token', () => {
+    const proxmox = {
+      VMON_PROXMOX_URL: 'http://pve.example:8006',
+      VMON_PROXMOX_TOKEN: 'a@pve!b=c',
+    };
+    expect(loadConfig({ ...live, ...proxmox }).live?.proxmox?.token).toBe('a@pve!b=c');
+    expect(loadConfig({ ...live, VMON_PROXMOX_URL: '' }).live?.proxmox).toBeNull();
+    expect(() => loadConfig({ ...live, ...proxmox, VMON_PROXMOX_TOKEN: 'hunter2' })).toThrow(
+      /^(?!.*hunter2).*VMON_PROXMOX_TOKEN/,
+    );
   });
 
   it('reads the real sources', () => {

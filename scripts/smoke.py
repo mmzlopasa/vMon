@@ -3,12 +3,16 @@
 Usage: smoke.py app-release.apk
 """
 
+import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
 APP = "dev.scyde.vmon"
 # Nothing listens there, so pairing must end with a clear message.
 PAIRING = "vmon://pair?url=https://127.0.0.1&code=smoke"
@@ -64,6 +68,50 @@ def launch():
     wait_for("Scan code")
 
 
+def check_notification():
+    """Hands the finished app an encrypted message the way Firebase would."""
+    example = json.loads((ROOT / "contract/examples/push.json").read_text())
+    firebase = {
+        "projectId": "smoke-test",
+        "senderId": "123456789012",
+        "appId": "1:123456789012:android:0123456789abcdef",
+        "apiKey": "AIza" + "0" * 35,
+    }
+    adb("root")
+    subprocess.run(["adb", "wait-for-device"], check=True, timeout=60)
+    adb("shell", "am", "force-stop", APP)
+    folder = f"/data/data/{APP}/no_backup"
+    owner = adb("shell", "stat", "-c", "%u:%g", f"/data/data/{APP}").strip()
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as file:
+        json.dump({"firebase": firebase, "key": example["key"]}, file)
+        file.flush()
+        adb("shell", "mkdir", "-p", folder)
+        adb("push", file.name, f"{folder}/push.json")
+    adb("shell", "chown", "-R", owner, folder)
+    adb("shell", "restorecon", "-R", folder)
+    adb("shell", "pm", "grant", APP, "android.permission.POST_NOTIFICATIONS")
+
+    launch()
+    check_alive("start with Firebase")
+    log = adb("logcat", "-d")
+    if "Firebase did not start" in log or "Could not instantiate" in log:
+        print(log[-8000:])
+        sys.exit("FAILED: Firebase did not start")
+    adb(
+        "shell",
+        f"am broadcast -n {APP}/com.google.firebase.iid.FirebaseInstanceIdReceiver"
+        " -a com.google.android.c2dm.intent.RECEIVE"
+        f" --es from 123456789012 --es google.message_id smoke-1 --es d '{example['d']}'",
+    )
+    for _ in range(20):
+        time.sleep(1)
+        if example["message"]["title"] in adb("shell", "dumpsys", "notification", "--noredact"):
+            check_alive("an encrypted notification is shown")
+            return
+    print(adb("logcat", "-d", "-t", "300"))
+    sys.exit("FAILED: the notification was not shown")
+
+
 def main(apk):
     subprocess.run(["adb", "install", "-r", apk], check=True, timeout=180)
 
@@ -82,6 +130,8 @@ def main(apk):
     tap("Connect")
     wait_for("The gateway does not answer", exact=False)
     check_alive("pairing up to the network")
+
+    check_notification()
 
 
 if __name__ == "__main__":

@@ -27,12 +27,20 @@ import dev.scyde.vmon.data.Link
 import dev.scyde.vmon.data.Screen
 import dev.scyde.vmon.model.Status
 import dev.scyde.vmon.model.VmonState
+import dev.scyde.vmon.push.PushStatus
 import kotlinx.coroutines.delay
 
 private val needsAttention = setOf(Status.CRITICAL, Status.WARNING, Status.UNKNOWN)
 
 @Composable
-fun HomeTab(screen: Screen.Overview, insets: PaddingValues, onOpen: (Tab) -> Unit, onForget: () -> Unit) {
+fun HomeTab(
+    screen: Screen.Overview,
+    push: PushStatus,
+    insets: PaddingValues,
+    onOpen: (Tab) -> Unit,
+    onPush: () -> Unit,
+    onForget: () -> Unit,
+) {
     var showAcknowledged by rememberSaveable { mutableStateOf(false) }
     val state = screen.state
     val live = screen.link == Link.LIVE
@@ -67,8 +75,36 @@ fun HomeTab(screen: Screen.Overview, insets: PaddingValues, onOpen: (Tab) -> Uni
                 if (showAcknowledged) section(null, acknowledged) { AlertRow(it) }
             }
         }
-        if (state?.demo != true) item { Forget(onForget) }
+        if (state?.demo != true) {
+            if (live) section(R.string.section_notifications, listOf(push)) { PushRow(it, onPush) }
+            item { Forget(onForget) }
+        }
     }
+}
+
+@Composable
+private fun PushRow(status: PushStatus, onClick: () -> Unit) {
+    val (color, title, detail) = when (status) {
+        PushStatus.CHECKING -> Triple(Status.OFF, R.string.push_checking, null)
+        PushStatus.ON -> Triple(Status.OK, R.string.push_on, null)
+        PushStatus.TEST_SENT -> Triple(Status.OK, R.string.push_on, R.string.push_test_sent)
+        PushStatus.NOT_ALLOWED -> Triple(Status.WARNING, R.string.push_off, R.string.push_not_allowed)
+        PushStatus.NOT_SET_UP -> Triple(Status.WARNING, R.string.push_off, R.string.push_not_set_up)
+        PushStatus.FAILED -> Triple(Status.WARNING, R.string.push_off, R.string.push_failed)
+    }
+    val action = when (status) {
+        PushStatus.CHECKING -> R.string.push_wait
+        PushStatus.ON, PushStatus.TEST_SENT -> R.string.push_test
+        PushStatus.NOT_ALLOWED -> R.string.push_allow
+        else -> R.string.push_retry
+    }
+    ItemRow(
+        status = color,
+        title = stringResource(title),
+        detail = detail?.let { stringResource(it) },
+        label = action,
+        onClick = if (status == PushStatus.CHECKING) null else onClick,
+    )
 }
 
 private fun LazyListScope.attention(state: VmonState) {

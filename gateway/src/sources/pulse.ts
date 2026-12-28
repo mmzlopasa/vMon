@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Alert, Machine, Status, Storage } from '../model.js';
 import { getText } from './http.js';
+import { guestRef, nodeRef } from './proxmox.js';
 import { emptySnapshot, SourceError, type Snapshot, type Source } from './source.js';
 
 // Field names come from the collected samples. The meaning of the values was
@@ -11,6 +12,10 @@ const MAX_AGE_MS = 5 * 60_000;
 
 const Metric = z.object({ current: z.number(), total: z.number().optional() }).nullish();
 const Instance = z.object({ instance: z.string().nullish() });
+const Proxmox = Instance.extend({
+  nodeName: z.string().nullish(),
+  vmid: z.number().nullish(),
+});
 
 const Resource = z.object({
   id: z.string().min(1),
@@ -23,7 +28,7 @@ const Resource = z.object({
   memory: Metric,
   disk: Metric,
   health: z.object({ verdict: z.string() }).nullish(),
-  proxmox: Instance.nullish(),
+  proxmox: Proxmox.nullish(),
   platformData: Instance.extend({ template: z.boolean().nullish() }).nullish(),
   storage: z.object({ riskSummary: z.string().nullish() }).nullish(),
 });
@@ -93,12 +98,19 @@ export function parsePulse(text: string, now: Date): Snapshot {
   const lost = new Set(connections.filter(([, healthy]) => !healthy).map(([name]) => name));
 
   const snapshot = emptySnapshot();
+  const refs = new Map<string, string>();
   for (const resource of state.resources) {
     if (resource.platformData?.template) continue;
     const kind = KINDS[resource.type];
-    if (kind) snapshot.machines.push(toMachine(resource, kind, lost));
-    else if (resource.type === 'storage') snapshot.storages.push(toStorage(resource, lost));
+    if (kind) {
+      snapshot.machines.push(toMachine(resource, kind, lost));
+      const node = resource.proxmox?.nodeName;
+      const vmid = resource.proxmox?.vmid;
+      if (node && kind === 'host') refs.set(resource.id, nodeRef(node));
+      else if (node && vmid) refs.set(resource.id, guestRef(node, vmid));
+    } else if (resource.type === 'storage') snapshot.storages.push(toStorage(resource, lost));
   }
+  snapshot.refs = refs;
   if (snapshot.machines.length === 0) throw new SourceError('Pulse listed no machines');
   snapshot.alerts = mergePoolAlerts(state.activeAlerts);
   // The oldest host reading, so the age shown in the app is never flattering.
@@ -200,6 +212,7 @@ function toAlert(alert: PulseAlert): Alert {
     detail: name && !title.includes(name) ? name : null,
     startedAt: startedAt.toISOString(),
     acknowledged: alert.acknowledged,
+    category: alert.type.startsWith('connection') ? 'connection' : 'resource',
   };
 }
 

@@ -12,7 +12,7 @@ export const SourceHealth = z.object({
   status: z.enum(['ok', 'unknown']),
   checkedAt: Instant,
   message: z.string().nullable(),
-  /** When the numbers were measured, if the source says so. Null when it does not. */
+  /** When the numbers shown from this source were measured. Null when it is not known. */
   measuredAt: Instant.nullable(),
 });
 export type SourceHealth = z.infer<typeof SourceHealth>;
@@ -56,6 +56,8 @@ export const Alert = z.object({
   detail: z.string().nullable(),
   startedAt: Instant,
   acknowledged: z.boolean(),
+  /** `connection` means the monitoring lost a server, not that something on it broke. */
+  category: z.enum(['connection', 'resource']),
 });
 export type Alert = z.infer<typeof Alert>;
 

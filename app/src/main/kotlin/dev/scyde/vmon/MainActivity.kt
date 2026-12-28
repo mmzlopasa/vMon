@@ -1,16 +1,21 @@
 package dev.scyde.vmon
 
+import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import dev.scyde.vmon.push.PushStatus
 import dev.scyde.vmon.ui.LockScreen
 import dev.scyde.vmon.ui.VmonApp
 import dev.scyde.vmon.ui.VmonTheme
@@ -18,6 +23,9 @@ import dev.scyde.vmon.ui.VmonTheme
 class MainActivity : ComponentActivity() {
     private val model: VmonViewModel by viewModels()
     private lateinit var lock: AppLock
+    private val askPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { given ->
+        if (given) model.refreshPush() else openNotificationSettings()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,7 +42,15 @@ class MainActivity : ComponentActivity() {
                     LockScreen(onUnlock = lock::ask)
                 } else {
                     val screen by model.screen.collectAsState()
-                    VmonApp(screen, onScan = ::scan, onPairText = model::pair, onForget = model::forget)
+                    val push by model.push.collectAsState()
+                    VmonApp(
+                        screen,
+                        push = push,
+                        onScan = ::scan,
+                        onPairText = model::pair,
+                        onPush = { onPush(push) },
+                        onForget = model::forget,
+                    )
                 }
             }
         }
@@ -55,6 +71,22 @@ class MainActivity : ComponentActivity() {
         lock.onStop()
         if (!isChangingConfigurations) model.stop()
         super.onStop()
+    }
+
+    private fun onPush(status: PushStatus) = when (status) {
+        PushStatus.ON, PushStatus.TEST_SENT -> model.testPush()
+        PushStatus.NOT_ALLOWED -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openNotificationSettings()
+        }
+        else -> model.refreshPush()
+    }
+
+    private fun openNotificationSettings() {
+        startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+        )
     }
 
     private fun scan() {

@@ -1,5 +1,5 @@
-import type { Overall, SourceHealth, State } from './model.js';
-import { SourceError, type Snapshot, type Source } from './sources/source.js';
+import type { Machine, Overall, SourceHealth, State } from './model.js';
+import { SourceError, type LiveReading, type Snapshot, type Source } from './sources/source.js';
 
 export const SOURCE_TIMEOUT_MS = 10_000;
 
@@ -28,8 +28,9 @@ export function buildState(
   now: Date,
   lastKnown: ReadonlyMap<string, Snapshot> = new Map(),
 ): State {
+  const live = new Map(readings.flatMap(({ snapshot }) => [...(snapshot?.live ?? [])]));
   const snapshots = readings.flatMap(({ source, snapshot }) => {
-    if (snapshot) return [snapshot];
+    if (snapshot) return [withLive(snapshot, live)];
     const previous = lastKnown.get(source.id);
     return previous ? [withoutReadings(previous)] : [];
   });
@@ -38,13 +39,47 @@ export function buildState(
     demo: readings.some(({ source }) => source.demo),
     generatedAt: now.toISOString(),
     overall: 'unknown',
-    sources: readings.map((reading) => reading.health),
+    sources: readings.map(({ health, snapshot }) =>
+      // The numbers on the screen are then the live ones, with their own time.
+      live.size > 0 && snapshot && !snapshot.live ? { ...health, measuredAt: null } : health,
+    ),
     machines: snapshots.flatMap((snapshot) => snapshot.machines),
     sites: snapshots.flatMap((snapshot) => snapshot.sites),
     storages: snapshots.flatMap((snapshot) => snapshot.storages),
     alerts: snapshots.flatMap((snapshot) => snapshot.alerts),
   };
   return { ...state, overall: overallStatus(state) };
+}
+
+function withLive(snapshot: Snapshot, live: ReadonlyMap<string, LiveReading>): Snapshot {
+  if (live.size === 0 || !snapshot.refs) return snapshot;
+  const machines = snapshot.machines.map((machine) => {
+    const reading = live.get(snapshot.refs?.get(machine.id) ?? '');
+    return reading ? withReading(machine, reading) : machine;
+  });
+  return { ...snapshot, machines };
+}
+
+function withReading(machine: Machine, reading: LiveReading): Machine {
+  if (!reading.running) {
+    return {
+      ...machine,
+      status: machine.status === 'critical' ? 'critical' : 'off',
+      cpuPercent: null,
+      memoryPercent: null,
+      diskPercent: null,
+      uptimeSeconds: null,
+    };
+  }
+  return {
+    ...machine,
+    // Pulse needs a moment to notice a start. Its other judgements stand.
+    status: machine.status === 'off' ? 'ok' : machine.status,
+    cpuPercent: reading.cpuPercent ?? machine.cpuPercent,
+    memoryPercent: reading.memoryPercent ?? machine.memoryPercent,
+    diskPercent: reading.diskPercent ?? machine.diskPercent,
+    uptimeSeconds: reading.uptimeSeconds ?? machine.uptimeSeconds,
+  };
 }
 
 /** The same state once it is too old to trust. */

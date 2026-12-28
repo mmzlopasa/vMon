@@ -24,7 +24,8 @@
       "uptime": 142000,
       "proxmox": {
         "instance": "demo-node",
-        "vmid": 0
+        "vmid": 0,
+        "nodeName": "demo-node"
       },
       "platformData": {
         "instance": "demo-node",
@@ -67,7 +68,8 @@
       "uptime": 142000,
       "proxmox": {
         "instance": "demo-node",
-        "vmid": 101
+        "vmid": 101,
+        "nodeName": "demo-node"
       },
       "platformData": {
         "instance": "demo-node",
@@ -110,7 +112,8 @@
       "uptime": 0,
       "proxmox": {
         "instance": "demo-node",
-        "vmid": 102
+        "vmid": 102,
+        "nodeName": "demo-node"
       },
       "platformData": {
         "instance": "demo-node",
@@ -147,7 +150,8 @@
       "uptime": 142000,
       "proxmox": {
         "instance": "demo-node",
-        "vmid": 201
+        "vmid": 201,
+        "nodeName": "demo-node"
       },
       "platformData": {
         "instance": "demo-node",
@@ -190,7 +194,8 @@
       "uptime": 900,
       "proxmox": {
         "instance": "demo-node",
-        "vmid": 103
+        "vmid": 103,
+        "nodeName": "demo-node"
       },
       "platformData": {
         "instance": "demo-node",
@@ -227,7 +232,8 @@
       "uptime": 0,
       "proxmox": {
         "instance": "demo-node",
-        "vmid": 9000
+        "vmid": 9000,
+        "nodeName": "demo-node"
       },
       "platformData": {
         "instance": "demo-node",
@@ -264,7 +270,8 @@
       "uptime": 0,
       "proxmox": {
         "instance": "demo-node",
-        "vmid": 0
+        "vmid": 0,
+        "nodeName": "demo-node"
       },
       "platformData": {
         "instance": "demo-node",
@@ -303,7 +310,8 @@
       "uptime": 0,
       "proxmox": {
         "instance": "demo-node",
-        "vmid": 0
+        "vmid": 0,
+        "nodeName": "demo-node"
       },
       "platformData": {
         "instance": "demo-node",
