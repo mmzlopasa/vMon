@@ -1,6 +1,6 @@
 import type { History } from './history.js';
 import type { State } from './model.js';
-import type { Snapshot, Source } from './sources/source.js';
+import type { ChartRef, Snapshot, Source } from './sources/source.js';
 import {
   buildState,
   expired,
@@ -19,6 +19,8 @@ export interface MonitorOptions {
   liveIntervalMs?: number;
   timeoutMs?: number;
   now?: () => Date;
+  /** Adds what only the gateway knows, such as decisions of the owner. */
+  decorate?: (state: State) => State;
   /** Called after every reading, also when no phone is watching. */
   onState?: (state: State) => void;
   onError?: (error: unknown) => void;
@@ -42,6 +44,7 @@ export class Monitor {
       liveIntervalMs: options.intervalMs,
       timeoutMs: SOURCE_TIMEOUT_MS,
       now: () => new Date(),
+      decorate: (state) => state,
       onState: () => undefined,
       onError: () => undefined,
       ...options,
@@ -68,8 +71,10 @@ export class Monitor {
   /** Never returns an old state as if it were current. */
   current(): State {
     const { now, intervalMs, timeoutMs } = this.#options;
-    const limit = now().getTime() - (3 * intervalMs + timeoutMs);
-    const old = [...this.#readings.values()].some((r) => Date.parse(r.health.checkedAt) < limit);
+    const old = [...this.#readings.values()].some(({ source, health }) => {
+      const interval = Math.max(intervalMs, source.minIntervalMs ?? 0);
+      return now().getTime() - Date.parse(health.checkedAt) > 3 * interval + timeoutMs;
+    });
     return old ? expired(this.#state) : this.#state;
   }
 
@@ -77,12 +82,36 @@ export class Monitor {
     this.#listeners.add(listener);
     // The first watcher should not wait for the end of a slow interval.
     if (this.#listeners.size === 1) {
-      for (const { timer, run } of [...this.#timers.values()]) {
-        clearTimeout(timer);
-        run();
+      for (const source of this.#options.sources) {
+        const entry = this.#timers.get(source.id);
+        if (!entry || source.minIntervalMs) continue;
+        clearTimeout(entry.timer);
+        entry.run();
       }
     }
     return () => this.#listeners.delete(listener);
+  }
+
+  /** Applies a decision at once, without reading anything. */
+  refresh(): void {
+    this.#accept([]);
+  }
+
+  /** How another source refers to a machine. */
+  refOf(machineId: string): string | undefined {
+    return this.#find((snapshot) => snapshot.refs?.get(machineId));
+  }
+
+  chartOf(machineId: string): ChartRef | undefined {
+    return this.#find((snapshot) => snapshot.charts?.get(machineId));
+  }
+
+  #find<T>(look: (snapshot: Snapshot) => T | undefined): T | undefined {
+    for (const snapshot of this.#lastKnown.values()) {
+      const found = look(snapshot);
+      if (found !== undefined) return found;
+    }
+    return undefined;
   }
 
   /** Reads everything once. */
@@ -92,14 +121,14 @@ export class Monitor {
   }
 
   #accept(readings: readonly Reading[]): void {
-    const { sources, history, now, onState, onError } = this.#options;
+    const { sources, history, now, decorate, onState, onError } = this.#options;
     for (const reading of readings) {
       this.#readings.set(reading.source.id, reading);
       if (reading.snapshot) this.#lastKnown.set(reading.source.id, reading.snapshot);
     }
     const at = now();
     const all = sources.flatMap((source) => this.#readings.get(source.id) ?? []);
-    this.#state = buildState(all, at, this.#lastKnown);
+    this.#state = decorate(buildState(all, at, this.#lastKnown));
     try {
       history.record(readings, at);
     } catch (error) {
@@ -127,7 +156,10 @@ export class Monitor {
         .catch(onError)
         .finally(() => this.#schedule(source));
     };
-    const wait = this.#listeners.size > 0 ? liveIntervalMs : intervalMs;
+    const wait = Math.max(
+      this.#listeners.size > 0 ? liveIntervalMs : intervalMs,
+      source.minIntervalMs ?? 0,
+    );
     this.#timers.set(source.id, { timer: setTimeout(run, wait), run });
   }
 }

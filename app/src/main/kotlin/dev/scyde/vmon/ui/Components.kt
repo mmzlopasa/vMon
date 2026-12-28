@@ -1,5 +1,6 @@
 package dev.scyde.vmon.ui
 
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +49,7 @@ import dev.scyde.vmon.model.Machine
 import dev.scyde.vmon.model.Site
 import dev.scyde.vmon.model.Status
 import dev.scyde.vmon.model.Storage
+import java.time.Instant
 import kotlin.math.roundToInt
 
 val Gutter = 20.dp
@@ -143,7 +147,7 @@ private fun groupShape(index: Int, last: Int): Shape {
 }
 
 @Composable
-fun AlertRow(alert: Alert) {
+fun AlertRow(alert: Alert, onClick: (() -> Unit)? = null) {
     val status = when (alert.severity) {
         "critical" -> Status.CRITICAL
         "warning" -> Status.WARNING
@@ -151,38 +155,44 @@ fun AlertRow(alert: Alert) {
         else -> Status.UNKNOWN
     }
     val label = if (alert.severity == "info") R.string.severity_info else statusLabel(status)
-    ItemRow(status, alert.title, alert.detail, titleLines = 3, label = label)
+    ItemRow(status, alert.title, alert.detail, titleLines = 3, label = label, onClick = onClick)
 }
 
 @Composable
-fun MachineRow(machine: Machine) {
+fun MachineRow(machine: Machine, onClick: (() -> Unit)? = null) {
     val metrics = listOfNotNull(
         machine.cpuPercent?.let { stringResource(R.string.metric_cpu, it.roundToInt()) },
         machine.memoryPercent?.let { stringResource(R.string.metric_memory, it.roundToInt()) },
         machine.diskPercent?.let { stringResource(R.string.metric_disk, it.roundToInt()) },
     )
-    ItemRow(machine.status, machine.name, metrics.joinToString("  ").ifEmpty { null })
+    ItemRow(machine.status, machine.name, metrics.joinToString("  ").ifEmpty { null }, onClick = onClick)
 }
 
 @Composable
-fun SiteRow(site: Site) {
+fun SiteRow(site: Site, onClick: (() -> Unit)? = null) {
     val facts = listOfNotNull(
         site.responseMs?.let { stringResource(R.string.site_response, it.roundToInt()) },
         site.certificateDaysLeft?.let { pluralStringResource(R.plurals.site_certificate, it, it) },
+        site.mutedUntil?.let { stringResource(R.string.muted) },
     )
-    ItemRow(site.status, site.name, facts.joinToString(", ").ifEmpty { null })
+    ItemRow(site.status, site.name, facts.joinToString(", ").ifEmpty { null }, onClick = onClick)
 }
 
 @Composable
-fun StorageRow(storage: Storage) {
+fun StorageRow(storage: Storage, onClick: (() -> Unit)? = null) {
+    val detail = listOfNotNull(storage.detail, storageSpace(storage)).joinToString("\n").ifEmpty { null }
+    ItemRow(storage.status, storage.name, detail, onClick = onClick)
+}
+
+@Composable
+fun storageSpace(storage: Storage): String? {
     val size = storage.totalBytes?.let { Formatter.formatShortFileSize(LocalContext.current, it) }
     val used = storage.usedPercent?.roundToInt()
-    val space = when {
+    return when {
         used != null && size != null -> stringResource(R.string.storage_used_of, used, size)
         used != null -> stringResource(R.string.storage_used, used)
         else -> size
     }
-    ItemRow(storage.status, storage.name, listOfNotNull(storage.detail, space).joinToString("\n").ifEmpty { null })
 }
 
 @Composable
@@ -199,7 +209,7 @@ fun ItemRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
@@ -247,7 +257,7 @@ private fun statusColor(status: Status): Color {
 }
 
 @StringRes
-private fun statusLabel(status: Status): Int = when (status) {
+fun statusLabel(status: Status): Int = when (status) {
     Status.OK -> R.string.status_ok
     Status.WARNING -> R.string.status_warning
     Status.CRITICAL -> R.string.status_critical
@@ -261,4 +271,13 @@ fun overallTitle(status: Status): Int = when (status) {
     Status.WARNING -> R.string.overall_warning
     Status.CRITICAL -> R.string.overall_critical
     Status.UNKNOWN, Status.OFF -> R.string.overall_unknown
+}
+
+/** A time of the gateway, in the words and time zone of this phone. */
+@Composable
+fun moment(instant: String): String {
+    val millis = remember(instant) { runCatching { Instant.parse(instant).toEpochMilli() }.getOrNull() }
+        ?: return stringResource(R.string.status_unknown)
+    val flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
+    return DateUtils.formatDateTime(LocalContext.current, millis, flags)
 }

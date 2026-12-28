@@ -65,3 +65,21 @@
 **The phone watches the gateway.** Every 15 minutes it signs in, and after two misses it says so. A gateway that is down cannot do that itself.
 
 **Pulse and Uptime Kuma keep their Telegram messages** until notifications have proven themselves.
+
+**Acknowledging and muting live on the gateway, not in Pulse.** The Pulse token stays read only. An acknowledged alert that ends and comes back counts as new. A mute always has an end, at most a week, and what is still wrong afterwards is announced then. A muted site leaves an outage silently, never as recovered.
+
+**Thresholds are not edited in the app.** Pulse only takes its whole alert configuration at once, with a token that may change all settings. One mistake could switch alerts off without anyone noticing.
+
+**Machine actions need a second token, and every one is signed by the phone.** The signature covers a fresh challenge, the action and the machine, so a stolen session can do nothing. The gateway only knows start, shutdown, reboot and backup of guests. Hosts, a forced stop and deleting cannot be expressed. Protected machines are listed in `VMON_PROTECTED_IDS`, and Proxmox should refuse them too.
+
+**Actions are written into the history** with the phone that asked, and again with the result. The gateway follows the task and sends a notification when an action fails or a backup ends.
+
+**Uptime Kuma is managed through the socket that its own page uses,** because it has no public API for it. The gateway signs in for one errand and leaves. CI runs this against a real Uptime Kuma, so a change there is noticed.
+
+**Pulse 6.11 attaches the only ZFS pool of a server to every storage.** LVM is never on ZFS, so there the gateway ignores that verdict and looks at whether the storage is active and how full it is.
+
+**Pulse draws nothing, it only supplies the series.** The gateway thins them to at most 120 points, always on a scale from 0 to 100 percent.
+
+**The widget shows no names,** because the home screen is visible without a fingerprint. It says when it was checked, and after 45 minutes without a check the status is unknown.
+
+**The gateway looks for updates, the browser downloads them.** The app itself still talks only to the gateway and needs no right to install anything. Android refuses an update with another signature.

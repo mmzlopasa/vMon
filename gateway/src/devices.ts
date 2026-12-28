@@ -113,6 +113,28 @@ export class Devices {
     return { token, expiresInSeconds: SESSION_MS / 1000 };
   }
 
+  /** A fresh signature for one deed, so a stolen session cannot do anything. */
+  confirm(input: {
+    deviceId: string;
+    challenge: string;
+    deed: string;
+    signature: string;
+  }): boolean {
+    const expires = this.#challenges.get(input.challenge);
+    this.#challenges.delete(input.challenge);
+    if (expires === undefined || expires <= this.#now().getTime()) return false;
+    const row = this.#db
+      .prepare('SELECT publicKey FROM devices WHERE id = ? AND revokedAt IS NULL')
+      .get(input.deviceId) as { publicKey: string } | undefined;
+    const message = `vmon-action-v1\n${input.challenge}\n${input.deed}`;
+    return !!row && verified(row.publicKey, message, input.signature);
+  }
+
+  nameOf(deviceId: string): string {
+    const row = this.#db.prepare('SELECT name FROM devices WHERE id = ?').get(deviceId);
+    return String((row as { name: string } | undefined)?.name ?? 'unknown phone');
+  }
+
   /** The device behind a token. Revoking works at once, not when a token expires. */
   authenticate(token: string): string | null {
     const session = this.#sessions.get(hash(token));

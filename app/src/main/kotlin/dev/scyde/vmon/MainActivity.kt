@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
                     val push by model.push.collectAsState()
                     VmonApp(
                         screen,
+                        owner = model.owner,
                         push = push,
                         onScan = ::scan,
                         onPairText = model::pair,

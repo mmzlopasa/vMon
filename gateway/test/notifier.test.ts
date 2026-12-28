@@ -41,9 +41,14 @@ const state = ({ down = [], lost = [], alerts = [] }: Situation): State => ({
     status: lost.includes('kuma') ? 'unknown' : down.includes(name) ? 'critical' : 'ok',
     responseMs: null,
     certificateDaysLeft: null,
+    mutedUntil: null,
   })),
   storages: [],
   alerts,
+  hosting: null,
+  outage: null,
+  mutedUntil: null,
+  features: { charts: false, monitors: false },
 });
 const alert = (id: string, extra: Partial<Alert> = {}): Alert => ({
   id,
@@ -121,6 +126,36 @@ describe('outage', () => {
     hold(300, { down: ['Shop'] });
     hold(900, { lost: ['kuma'] });
     expect(sounds().map(([level]) => level)).not.toContain('resolved');
+  });
+
+  it('stops reminding once the owner knows, until something new falls', () => {
+    hold(300, { down: ['Shop'] });
+    notifier.acknowledgeOutage();
+    expect(notifier.outage?.acknowledged).toBe(true);
+    hold(8 * 3600, { down: ['Shop'] });
+    expect(sounds()).toHaveLength(1);
+    hold(60, { down: ['Shop', 'Video'] });
+    expect(sounds()).toHaveLength(2);
+    expect(notifier.outage?.acknowledged).toBe(false);
+  });
+
+  it('is quiet while muted, and tells afterwards what is still wrong', () => {
+    const mutedUntil = new Date(START).toISOString();
+    for (let i = 0; i < 20; i++, seconds += 15) {
+      notifier.update({ ...state({ down: ['Shop'] }), mutedUntil });
+    }
+    expect(sent).toEqual([]);
+    hold(60, { down: ['Shop'] });
+    expect(sounds()).toHaveLength(1);
+  });
+
+  it('drops a muted site without calling it recovered', () => {
+    hold(300, { down: ['Shop'] });
+    const muted = state({ down: ['Shop'] });
+    for (const site of muted.sites) if (site.name === 'Shop') site.mutedUntil = site.id;
+    for (let i = 0; i < 20; i++, seconds += 15) notifier.update(muted);
+    expect(sent.at(-1)).toMatchObject({ key: 'outage', level: 'cancel' });
+    expect(sounds()).toHaveLength(1);
   });
 
   it('does not repeat itself after a restart', () => {

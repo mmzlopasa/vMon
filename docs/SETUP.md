@@ -68,3 +68,52 @@ VMON_PROXMOX_TOKEN=user@realm!name=secret
 4. Put both files into a folder `firebase` next to `docker-compose.yml`. The gateway runs as user 1000, which has to be able to read them.
 5. Add `VMON_FIREBASE_DIR=/firebase` to `vmon.env`, and to the `volumes` of `vmon-gateway` the line `- ./firebase:/firebase:ro`.
 6. Restart the gateway, open the app and choose *Send test*.
+
+## 7. Machine actions
+
+Optional. On the Proxmox server, with the number of every machine that must never be touched in place of `900`:
+
+```bash
+sudo pveum role add vMonActions --privs "VM.PowerMgmt VM.Backup Datastore.AllocateSpace"
+sudo pveum user add vmon-actions@pve
+sudo pveum acl modify /vms --users vmon-actions@pve --roles vMonActions
+sudo pveum acl modify /vms/900 --users vmon-actions@pve --roles NoAccess
+sudo pveum user token add vmon-actions@pve app --privsep 0
+```
+
+Add to `vmon.env`:
+
+```
+VMON_PROXMOX_ACTION_TOKEN=vmon-actions@pve!app=secret
+VMON_PROTECTED_IDS=900
+```
+
+For the backup button also name a storage that takes backups (`sudo pvesm status --content backup`) and give access to it:
+
+```bash
+sudo pveum acl modify /storage/NAME --users vmon-actions@pve --roles vMonActions
+```
+
+```
+VMON_BACKUP_STORAGE=NAME
+```
+
+## 8. Managing monitors
+
+Optional. The user must not have two-factor sign-in.
+
+```
+VMON_KUMA_USER=
+VMON_KUMA_PASSWORD=
+```
+
+## 9. Hosting overview
+
+Optional. In WHM, Manage API Tokens, create a token with only the privileges *List Accounts* (`list-accts`) and *Service Status* (`status`). The address needs the name that is in the certificate of WHM.
+
+```
+VMON_WHM_URL=https://host.example.com:2087
+VMON_WHM_TOKEN=
+```
+
+After every change: `sudo docker compose up -d vmon-gateway`, then `sudo docker compose exec vmon-gateway node dist/check.js`.

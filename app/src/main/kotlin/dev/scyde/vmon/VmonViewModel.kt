@@ -5,15 +5,19 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.scyde.vmon.data.Connection
+import dev.scyde.vmon.data.DemoOwner
 import dev.scyde.vmon.data.FileStore
 import dev.scyde.vmon.data.Gateway
 import dev.scyde.vmon.data.KeystoreDeviceKey
 import dev.scyde.vmon.data.Link
+import dev.scyde.vmon.data.OwnerApi
+import dev.scyde.vmon.data.RemoteOwner
 import dev.scyde.vmon.data.Screen
 import dev.scyde.vmon.model.VmonState
 import dev.scyde.vmon.push.Notifications
 import dev.scyde.vmon.push.PushRegistration
 import dev.scyde.vmon.push.PushStatus
+import dev.scyde.vmon.widget.StatusWidget
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +32,7 @@ class VmonViewModel(application: Application) : AndroidViewModel(application) {
     // Demo builds never connect to anything.
     private val store = FileStore(application)
     private val gateway by lazy { Gateway(key) }
+    val owner: OwnerApi = if (BuildConfig.DEBUG) DemoOwner() else RemoteOwner(store) { gateway }
     private val connection = if (BuildConfig.DEBUG) null else Connection(gateway, store)
     private val registration by lazy { PushRegistration(application, gateway, store) }
     private val notifications = Notifications(application)
@@ -66,6 +71,9 @@ class VmonViewModel(application: Application) : AndroidViewModel(application) {
     fun stop() {
         job?.cancel()
         job = null
+        val shown = connection?.screen?.value as? Screen.Overview ?: return
+        if (shown.link != Link.LIVE || shown.state == null || shown.receivedAt == null) return
+        StatusWidget.remember(getApplication(), shown.state, shown.receivedAt)
     }
 
     fun pair(text: String) {
@@ -91,6 +99,7 @@ class VmonViewModel(application: Application) : AndroidViewModel(application) {
             mutablePush.value = PushStatus.CHECKING
             key.delete()
             connection.forget()
+            StatusWidget.forget(getApplication())
         }
     }
 

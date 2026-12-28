@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ActionOptions } from './actions.js';
 
 const Url = z
   .url({ protocol: /^https?$/, error: 'must be an http or https address' })
@@ -17,17 +18,32 @@ const Common = z.object({
   VMON_FIREBASE_DIR: z.string().min(1).optional(),
 });
 
+const PveToken = z.string().regex(/^[^=\s]+![^=\s]+=\S+$/, 'must look like user@realm!name=secret');
+
 const Live = z.object({
   VMON_PULSE_URL: Url,
   VMON_PULSE_TOKEN: z.string().min(1),
   VMON_KUMA_URL: Url,
   VMON_KUMA_KEY: z.string().min(1),
   VMON_PROXMOX_URL: Url.optional(),
-  /** user@realm!name=secret, with read only rights. */
-  VMON_PROXMOX_TOKEN: z
+  VMON_KUMA_USER: z.string().min(1).optional(),
+  VMON_KUMA_PASSWORD: z.string().min(1).optional(),
+  VMON_WHM_URL: Url.optional(),
+  VMON_WHM_USER: z.string().min(1).default('root'),
+  VMON_WHM_TOKEN: z.string().min(1).optional(),
+  /** A second token that may start, stop and back up guests. */
+  VMON_PROXMOX_ACTION_TOKEN: PveToken.optional(),
+  VMON_BACKUP_STORAGE: z
     .string()
-    .regex(/^[^=\s]+![^=\s]+=\S+$/, 'must look like user@realm!name=secret')
+    .regex(/^[A-Za-z][\w.-]*$/, 'must be the name of a storage')
     .optional(),
+  VMON_PROTECTED_IDS: z
+    .string()
+    .regex(/^\d+( *, *\d+)*$/, 'must be numbers with commas between them')
+    .transform((value) => value.split(',').map(Number))
+    .optional(),
+  /** user@realm!name=secret, with read only rights. */
+  VMON_PROXMOX_TOKEN: PveToken.optional(),
 });
 
 const Env = z.discriminatedUnion(
@@ -44,6 +60,10 @@ export interface LiveConfig {
   kuma: { url: string; key: string };
   /** Optional: makes CPU and running state live. */
   proxmox: { url: string; token: string } | null;
+  /** Optional: each of these switches on a part of the app. */
+  kumaAdmin: { url: string; user: string; password: string } | null;
+  whm: { url: string; user: string; token: string } | null;
+  actions: ActionOptions | null;
 }
 
 export interface Config {
@@ -77,6 +97,27 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
             proxmox:
               data.VMON_PROXMOX_URL && data.VMON_PROXMOX_TOKEN
                 ? { url: data.VMON_PROXMOX_URL, token: data.VMON_PROXMOX_TOKEN }
+                : null,
+            kumaAdmin:
+              data.VMON_KUMA_USER && data.VMON_KUMA_PASSWORD
+                ? {
+                    url: data.VMON_KUMA_URL,
+                    user: data.VMON_KUMA_USER,
+                    password: data.VMON_KUMA_PASSWORD,
+                  }
+                : null,
+            whm:
+              data.VMON_WHM_URL && data.VMON_WHM_TOKEN
+                ? { url: data.VMON_WHM_URL, user: data.VMON_WHM_USER, token: data.VMON_WHM_TOKEN }
+                : null,
+            actions:
+              data.VMON_PROXMOX_URL && data.VMON_PROXMOX_ACTION_TOKEN
+                ? {
+                    url: data.VMON_PROXMOX_URL,
+                    token: data.VMON_PROXMOX_ACTION_TOKEN,
+                    protectedIds: data.VMON_PROTECTED_IDS ?? [],
+                    backupStorage: data.VMON_BACKUP_STORAGE ?? null,
+                  }
                 : null,
           }
         : null,

@@ -12,6 +12,7 @@ import dev.scyde.vmon.data.Paired
 import dev.scyde.vmon.data.Pairing
 import dev.scyde.vmon.data.PushSetup
 import dev.scyde.vmon.data.Received
+import dev.scyde.vmon.data.RemoteOwner
 import dev.scyde.vmon.data.Saved
 import dev.scyde.vmon.data.Screen
 import dev.scyde.vmon.data.Store
@@ -127,6 +128,31 @@ class GatewayTest {
         val request = server.takeRequest()
         assertEquals("Bearer t0ken", request.headers["Authorization"])
         assertEquals("""{"token":"fcm","key":"key"}""", request.body!!.utf8())
+    }
+
+    @Test
+    fun signsEveryActionAndKeepsTheSession() = runBlocking {
+        val owner = RemoteOwner(MemoryStore(paired)) { gateway }
+        answer(200, """{"challenge":"one"}""")
+        answer(200, """{"token":"t1"}""")
+        answer(200, """{"challenge":"two"}""")
+        answer(200, """{"started":true}""")
+        answer(424, """{"error":"upstream","message":"Uptime Kuma refused"}""")
+        answer(401, """{"error":"unauthorized"}""")
+        answer(200, """{"challenge":"three"}""")
+        answer(200, """{"token":"t2"}""")
+        answer(200, """{"update":{"build":9,"url":"https://example.com/a.apk"}}""")
+
+        owner.act("vm/1", "reboot")
+        repeat(3) { server.takeRequest() }
+        val action = server.takeRequest()
+        assertEquals("Bearer t1", action.headers["Authorization"])
+        assertTrue(action.body!!.utf8().contains("signed:vmon-action-v1|two|reboot|vm/1"))
+
+        val refused = assertThrows(GatewayError.Refused::class.java) { runBlocking { owner.monitors() } }
+        assertEquals("Uptime Kuma refused", refused.reason)
+        // An ended session is renewed without bothering the owner.
+        assertEquals(9L, owner.update()?.build)
     }
 
     @Test

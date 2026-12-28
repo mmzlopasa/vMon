@@ -45,6 +45,7 @@ export function parseKuma(text: string): Snapshot {
         status: STATUSES[value] ?? 'unknown',
         responseMs: null,
         certificateDaysLeft: null,
+        mutedUntil: null,
       });
     } else if (name === 'monitor_response_time') {
       response.set(id, Number(value));

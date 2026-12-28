@@ -16,7 +16,16 @@ const site = (status: Snapshot['sites'][number]['status']) =>
   source('sites', () =>
     Promise.resolve({
       ...emptySnapshot(),
-      sites: [{ id: '1', name: 'x', status, responseMs: null, certificateDaysLeft: null }],
+      sites: [
+        {
+          id: '1',
+          name: 'x',
+          status,
+          responseMs: null,
+          certificateDaysLeft: null,
+          mutedUntil: null,
+        },
+      ],
     }),
   );
 

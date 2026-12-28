@@ -2,4 +2,11 @@
 <resources>
     <color name="window_background">#F4F6F8</color>
     <color name="icon_background">#10161D</color>
+    <color name="status_ok">#0B7A4B</color>
+    <color name="status_warning">#8F5200</color>
+    <color name="status_critical">#B3261E</color>
+    <color name="status_unknown">#5B3FC4</color>
+    <color name="widget_background">#FFFFFF</color>
+    <color name="widget_text">#10161D</color>
+    <color name="widget_text_quiet">#55616E</color>
 </resources>

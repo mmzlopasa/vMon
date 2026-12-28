@@ -122,6 +122,15 @@ export class History {
     return changed;
   }
 
+  /** Something the owner did, and what came of it. */
+  note(entry: { itemId: string; name: string; by: string; what: string }, at = new Date()): void {
+    this.#db
+      .prepare(
+        'INSERT INTO events (at, kind, itemId, name, "from", "to") VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run(at.toISOString(), 'action', entry.itemId, entry.name, entry.by, entry.what);
+  }
+
   /** Newest first. */
   events(limit: number, before?: number): HistoryEvent[] {
     return this.#db

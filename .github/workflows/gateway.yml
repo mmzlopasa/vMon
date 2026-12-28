@@ -12,6 +12,18 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      # Monitor management is tested against the real thing, started empty.
+      kuma:
+        image: louislam/uptime-kuma:2
+        env:
+          UPTIME_KUMA_DB_TYPE: sqlite
+        ports:
+          - 127.0.0.1:3001:3001
+        options: >-
+          --health-cmd "extra/healthcheck" --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      VMON_TEST_KUMA_URL: http://127.0.0.1:3001
     defaults:
       run:
         working-directory: gateway
